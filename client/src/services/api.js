@@ -1,0 +1,14 @@
+import axios from 'axios';
+
+const BASE = import.meta.env.VITE_API_URL || '';
+const api = axios.create({ baseURL: BASE + '/api', withCredentials: true });
+
+api.interceptors.request.use((c) => {
+  const t = localStorage.getItem('token') || sessionStorage.getItem('token');
+  if (t) c.headers.Authorization = `Bearer ${t}`;
+  return c;
+});
+
+export const errMsg = (e) => e?.response?.data?.message || e?.message || 'Something went wrong';
+export const imgUrl = (u) => (!u ? 'https://placehold.co/600x600?text=No+Image' : /^https?:/.test(u) ? u : BASE + u);
+export default api;
