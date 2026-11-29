@@ -127,9 +127,9 @@ export const Coupon = model('Coupon', new Schema({
 
 export const Setting = model('Setting', new Schema({
   key: { type: String, default: 'store', unique: true },
-  storeName: { type: String, default: 'Zestora' },
+  storeName: { type: String, default: 'Shopmate' },
   tagline: { type: String, default: 'Everything you love, delivered.' },
-  email: { type: String, default: 'support@zestora.example' },
+  email: { type: String, default: 'support@shopmate.example' },
   phone: { type: String, default: '+91 90000 00000' },
   address: { type: String, default: 'Bengaluru, India' },
   shippingCharge: { type: Number, default: 49 },

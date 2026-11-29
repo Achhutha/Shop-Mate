@@ -5,8 +5,8 @@ import useFetch from '../hooks/useFetch';
 
 export const About = () => (
   <div className="mx-auto max-w-3xl space-y-4 py-6">
-    <h1 className="text-3xl font-bold">About Zestora</h1>
-    <p className="text-slate-600">Zestora is a modern online store built to make shopping simple, secure and enjoyable. We curate quality products across electronics, fashion, home, beauty, fitness and books, and deliver them to your door.</p>
+    <h1 className="text-3xl font-bold">About Shopmate</h1>
+    <p className="text-slate-600">Shopmate is a modern online store built to make shopping simple, secure and enjoyable. We curate quality products across electronics, fashion, home, beauty, fitness and books, and deliver them to your door.</p>
     <div className="grid gap-4 sm:grid-cols-3">{[['Quality first', 'Every product is checked before listing.'], ['Secure checkout', 'Server-verified prices and payments.'], ['Fast support', 'Real people, quick replies.']].map(([t, d]) => <div key={t} className="card p-4"><h3 className="font-semibold">{t}</h3><p className="mt-1 text-sm text-slate-500">{d}</p></div>)}</div>
   </div>
 );

@@ -50,7 +50,7 @@ export default function Checkout() {
       if (!data.razorpay) return done();
       await loadRzp();
       new window.Razorpay({
-        key: data.razorpay.keyId, amount: data.razorpay.amount, currency: 'INR', name: 'Zestora', order_id: data.razorpay.orderId,
+        key: data.razorpay.keyId, amount: data.razorpay.amount, currency: 'INR', name: 'Shopmate', order_id: data.razorpay.orderId,
         prefill: { name: user.name, email: user.email, contact: user.phone },
         handler: async (resp) => { try { await api.post(`/orders/${data.order._id}/verify-payment`, resp); done(); } catch (er) { toast.error(errMsg(er)); setBusy(false); } },
         modal: { ondismiss: async () => { await api.post(`/orders/${data.order._id}/cancel`).catch(() => {}); toast.info('Payment cancelled. Order not placed.'); setBusy(false); } },

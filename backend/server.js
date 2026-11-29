@@ -14,6 +14,7 @@ import userRoutes from './routes/user.js';
 import shopRoutes from './routes/shop.js';
 import orderRoutes from './routes/orders.js';
 import adminRoutes from './routes/admin.js';
+import aiRoutes from './routes/aiRoutes.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -37,6 +38,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/ai', aiRoutes);
 app.use('/api', shopRoutes);
 app.use(notFound);
 app.use(errorHandler);

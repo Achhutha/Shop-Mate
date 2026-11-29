@@ -1,4 +1,4 @@
-# Zestora — Full-Stack MERN E-Commerce
+# Shopmate — Full-Stack MERN E-Commerce
 
 A complete e-commerce app: React (Vite) + Tailwind frontend, Express + MongoDB backend, email-OTP verification via Gmail, COD and optional Razorpay payments, and a full admin panel.
 
@@ -33,13 +33,13 @@ copy client\.env.example client\.env
 ```
 
 ## 6. MongoDB
-- **Local:** install MongoDB Community, make sure the service is running. Keep `MONGO_URI=mongodb://127.0.0.1:27017/zestora`.
-- **Atlas:** create a free cluster → Database Access: add a user → Network Access: allow your IP → Connect → Drivers → copy the string into `MONGO_URI` (replace `<password>`, and add `/zestora` before the `?`).
+- **Local:** install MongoDB Community, make sure the service is running. Keep `MONGO_URI=mongodb://127.0.0.1:27017/shopmate`.
+- **Atlas:** create a free cluster → Database Access: add a user → Network Access: allow your IP → Connect → Drivers → copy the string into `MONGO_URI` (replace `<password>`, and add `/shopmate` before the `?`).
 
 ## 7. Gmail App Password (for OTP email)
 1. Go to https://myaccount.google.com/security and turn on **2-Step Verification**.
 2. Open https://myaccount.google.com/apppasswords (search "App passwords" in your account if the link is hidden).
-3. Name it "Zestora" → **Create**. Google shows a 16-character password.
+3. Name it "Shopmate" → **Create**. Google shows a 16-character password.
 4. In `server/.env` set `EMAIL_USER=yourname@gmail.com` and `EMAIL_APP_PASSWORD=` the 16 characters (spaces optional).
 5. Restart the server. Credentials stay in the backend only; they are never sent to the browser.
 

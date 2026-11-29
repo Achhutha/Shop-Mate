@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { FaSearch, FaShoppingCart, FaHeart, FaUser, FaBars, FaTimes } from 'react-icons/fa';
+import { FaSearch, FaShoppingCart, FaHeart, FaUser, FaBars, FaTimes, FaMagic } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { Logo } from './ui';
@@ -9,10 +9,17 @@ export default function Navbar({ promo }) {
   const { user, logout } = useAuth();
   const { count, wishlist } = useShop();
   const [q, setQ] = useState('');
+  const [aiMode, setAiMode] = useState(false);
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const nav = useNavigate();
-  const search = (e) => { e.preventDefault(); nav(`/products?q=${encodeURIComponent(q)}`); setOpen(false); };
+  const search = (e) => {
+    e.preventDefault();
+    const trimmed = q.trim();
+    if (aiMode && trimmed) nav(`/products?ai=1&q=${encodeURIComponent(trimmed)}`);
+    else nav(`/products?q=${encodeURIComponent(q)}`);
+    setOpen(false);
+  };
   const link = ({ isActive }) => `text-sm font-medium ${isActive ? 'text-brand-600' : 'text-slate-600 hover:text-brand-600'}`;
   return (
     <header className="sticky top-0 z-40 bg-white shadow-sm">
@@ -25,7 +32,22 @@ export default function Navbar({ promo }) {
           <NavLink to="/about" className={link}>About</NavLink><NavLink to="/contact" className={link}>Contact</NavLink>
         </nav>
         <form onSubmit={search} className="ml-auto hidden max-w-md flex-1 md:flex">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products…" className="input rounded-r-none" />
+          <button
+            type="button"
+            onClick={() => setAiMode((v) => !v)}
+            aria-pressed={aiMode}
+            title={aiMode ? 'AI Search enabled — click to switch to normal search' : 'Enable AI Intent Search'}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-l-lg border border-r-0 px-3 text-xs font-semibold transition ${aiMode ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-slate-50 text-slate-600 hover:bg-slate-100'}`}
+          >
+            <FaMagic className="text-[11px]" />
+            <span>AI</span>
+          </button>
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={aiMode ? 'Ask AI: e.g. Wireless earbuds under ₹1500…' : 'Search products…'}
+            className="input rounded-none"
+          />
           <button className="btn-primary rounded-l-none" aria-label="Search"><FaSearch /></button>
         </form>
         <div className="ml-auto flex items-center gap-4 md:ml-0">
@@ -49,7 +71,25 @@ export default function Navbar({ promo }) {
       </div>
       {open && (
         <div className="border-t px-4 pb-4 md:hidden">
-          <form onSubmit={search} className="my-3 flex"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className="input rounded-r-none" /><button className="btn-primary rounded-l-none"><FaSearch /></button></form>
+          <form onSubmit={search} className="my-3 flex">
+            <button
+              type="button"
+              onClick={() => setAiMode((v) => !v)}
+              aria-pressed={aiMode}
+              aria-label="Toggle AI Search"
+              className={`inline-flex shrink-0 items-center gap-1 rounded-l-lg border border-r-0 px-2.5 text-xs font-semibold transition ${aiMode ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-slate-50 text-slate-600'}`}
+            >
+              <FaMagic className="text-[11px]" />
+              <span>AI</span>
+            </button>
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={aiMode ? 'Ask AI: e.g. Gaming laptop under ₹60000…' : 'Search…'}
+              className="input rounded-none"
+            />
+            <button className="btn-primary rounded-l-none" aria-label="Search"><FaSearch /></button>
+          </form>
           <div className="flex flex-col gap-3" onClick={() => setOpen(false)}><NavLink to="/" className={link}>Home</NavLink><NavLink to="/products" className={link}>Shop</NavLink><NavLink to="/about" className={link}>About</NavLink><NavLink to="/contact" className={link}>Contact</NavLink></div>
         </div>
       )}

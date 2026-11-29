@@ -18,7 +18,7 @@ export const Stars = ({ value = 0, count }) => (
 export const Logo = ({ light }) => (
   <span className="inline-flex items-center gap-2 font-extrabold text-xl">
     <svg width="30" height="30" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#4f46e5" /><path d="M18 20h28L26 44h20" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-    <span className={light ? 'text-white' : 'text-slate-900'}>Zestora</span>
+    <span className={light ? 'text-white' : 'text-slate-900'}>Shopmate</span>
   </span>
 );
 

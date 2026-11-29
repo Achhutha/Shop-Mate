@@ -1,0 +1,164 @@
+const DEFAULT_TIMEOUT_MS = 10000;
+
+function resolveProvider() {
+  const explicit = (process.env.AI_PROVIDER || '').trim().toLowerCase();
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY?.trim());
+  const hasGroq = Boolean(process.env.GROQ_API_KEY?.trim());
+
+  if (explicit === 'gemini' || (!explicit && hasGemini)) {
+    if (!hasGemini) {
+      const err = new Error('GEMINI_API_KEY is missing in backend environment variables.');
+      err.status = 503;
+      throw err;
+    }
+    return 'gemini';
+  }
+
+  if (explicit === 'groq' || (!explicit && hasGroq)) {
+    if (!hasGroq) {
+      const err = new Error('GROQ_API_KEY is missing in backend environment variables.');
+      err.status = 503;
+      throw err;
+    }
+    return 'groq';
+  }
+
+  const err = new Error('AI search is not configured. Set GEMINI_API_KEY or GROQ_API_KEY in backend/.env.');
+  err.status = 503;
+  throw err;
+}
+
+function buildPrompt(query, categories) {
+  const catList = categories.length ? categories.map((c) => c.name).join(', ') : 'Electronics, Fashion, Home & Kitchen, Beauty, Sports & Fitness, Books';
+  return [
+    'You are an e-commerce search intent parser for Shopmate (an Indian online store using INR / ₹).',
+    'Extract structured search filters from the user query and return ONLY valid JSON with no extra text.',
+    `Available store categories: ${catList}.`,
+    'JSON schema:',
+    '{',
+    '  "category": string | null, // Best matching category from the available list, or a concise product type if none match, or null',
+    '  "minPrice": number | null, // Minimum budget in INR, or null',
+    '  "maxPrice": number | null, // Maximum budget in INR, or null',
+    '  "brand": string | null, // Brand name if explicitly mentioned, else null',
+    '  "purpose": string | null, // Intended use case (e.g., "running", "gaming", "programming", "online classes"), else null',
+    '  "specifications": string[], // Technical specs or features (e.g., ["wireless", "good battery", "mechanical"])',
+    '  "keywords": string[] // Core product nouns/terms for matching product titles and descriptions',
+    '}',
+    'Rules:',
+    '- Do not invent brands or prices not implied by the query.',
+    '- For "budget" without a number, keep maxPrice null and include "budget" or relevant features in specifications/keywords.',
+    '- Normalize Indian rupee shorthand like "1.5k" -> 1500, "60k" -> 60000.',
+    `User query: ${JSON.stringify(query)}`,
+  ].join('\n');
+}
+
+function parseJsonResponse(text) {
+  const cleaned = String(text || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) return JSON.parse(match[0]);
+    const err = new Error('AI returned an invalid JSON response.');
+    err.status = 502;
+    throw err;
+  }
+}
+
+async function callGemini(prompt, timeoutMs) {
+  const model = process.env.AI_MODEL?.trim() || 'gemini-2.5-flash';
+  const apiKey = process.env.GEMINI_API_KEY.trim();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    const err = new Error(`Gemini API error (${res.status}): ${detail.slice(0, 200) || res.statusText}`);
+    err.status = res.status === 429 ? 429 : 502;
+    throw err;
+  }
+
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) {
+    const err = new Error('Gemini returned an empty response.');
+    err.status = 502;
+    throw err;
+  }
+  return parseJsonResponse(text);
+}
+
+async function callGroq(prompt, timeoutMs) {
+  const model = process.env.AI_MODEL?.trim() || 'llama-3.3-70b-versatile';
+  const apiKey = process.env.GROQ_API_KEY.trim();
+
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    signal: AbortSignal.timeout(timeoutMs),
+    body: JSON.stringify({
+      model,
+      temperature: 0.1,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: 'You extract structured e-commerce search intent as strict JSON.' },
+        { role: 'user', content: prompt },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    const err = new Error(`Groq API error (${res.status}): ${detail.slice(0, 200) || res.statusText}`);
+    err.status = res.status === 429 ? 429 : 502;
+    throw err;
+  }
+
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content;
+  if (!text) {
+    const err = new Error('Groq returned an empty response.');
+    err.status = 502;
+    throw err;
+  }
+  return parseJsonResponse(text);
+}
+
+/**
+ * Extract structured search intent from a natural-language query using the configured LLM provider.
+ */
+export async function extractSearchIntent(query, categories = []) {
+  const provider = resolveProvider();
+  const timeoutMs = Math.max(2000, Math.min(30000, Number(process.env.AI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS));
+  const prompt = buildPrompt(query, categories);
+
+  try {
+    return provider === 'gemini' ? await callGemini(prompt, timeoutMs) : await callGroq(prompt, timeoutMs);
+  } catch (err) {
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+      const timeoutErr = new Error('AI search timed out. Please try again.');
+      timeoutErr.status = 504;
+      throw timeoutErr;
+    }
+    throw err;
+  }
+}

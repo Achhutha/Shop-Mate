@@ -11,4 +11,5 @@ api.interceptors.request.use((c) => {
 
 export const errMsg = (e) => e?.response?.data?.message || e?.message || 'Something went wrong';
 export const imgUrl = (u) => (!u ? 'https://placehold.co/600x600?text=No+Image' : /^https?:/.test(u) ? u : BASE + u);
+export const aiSearchProducts = (payload) => api.post('/ai/search', payload).then((r) => r.data);
 export default api;

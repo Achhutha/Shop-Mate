@@ -1,5 +1,5 @@
 {
-  "name": "zestora-server",
+  "name": "shopmate-server",
   "version": "1.0.0",
   "type": "module",
   "main": "server.js",
