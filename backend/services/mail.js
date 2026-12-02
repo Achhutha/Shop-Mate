@@ -1,31 +1,42 @@
-import nodemailer from 'nodemailer';
 import { fail } from '../utils/index.js';
 
-let transporter;
-const getTransport = () => {
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: 'smtp.gmail.com',
-      port: 465,
-      secure: true,
-      auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_APP_PASSWORD },
-    });
-  }
-  return transporter;
-};
+const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 
 export async function sendMail(to, subject, html, plainForDev) {
-  const configured = process.env.EMAIL_USER && process.env.EMAIL_APP_PASSWORD;
-  if (!configured) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.SENDER_EMAIL || process.env.EMAIL_USER;
+  if (!apiKey || !senderEmail) {
     if (process.env.NODE_ENV === 'production') fail(503, 'Email service is not configured');
-    console.log(`\n[DEV MAIL - SMTP not configured] To: ${to}\n${subject}\n${plainForDev || ''}\n`);
+    console.log(`\n[DEV EMAIL] To: ${to}\n${subject}\n${plainForDev || html}\n`);
     return;
   }
+
+  let response;
   try {
-    await getTransport().sendMail({ from: `"ShopMate" <${process.env.EMAIL_USER}>`, to, subject, html });
+    response = await fetch(BREVO_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'api-key': apiKey,
+      },
+      body: JSON.stringify({
+        sender: { name: 'ShopMate', email: senderEmail },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        ...(plainForDev ? { textContent: plainForDev } : {}),
+      }),
+    });
   } catch (e) {
-    console.error('SMTP error:', e.message);
-    fail(502, 'Could not send email. Check EMAIL_USER / EMAIL_APP_PASSWORD (see README)');
+    console.error('Brevo email request error:', e.message);
+    fail(502, 'Failed to send email');
+  }
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    console.error(`Brevo email error (${response.status}):`, body);
+    fail(502, 'Failed to send email');
   }
 }
 
