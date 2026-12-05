@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { FaSearch, FaShoppingCart, FaHeart, FaUser, FaBars, FaTimes, FaMagic } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
+import ThemeToggle from './ThemeToggle';
 import { Logo } from './ui';
 
 export default function Navbar({ promo }) {
@@ -20,10 +21,10 @@ export default function Navbar({ promo }) {
     else nav(`/products?q=${encodeURIComponent(q)}`);
     setOpen(false);
   };
-  const link = ({ isActive }) => `text-sm font-medium ${isActive ? 'text-brand-600' : 'text-slate-600 hover:text-brand-600'}`;
+  const link = ({ isActive }) => `text-sm font-medium transition-colors ${isActive ? 'text-brand-600 dark:text-violetAccent-500' : 'text-slate-600 hover:text-brand-600 dark:text-slate-300 dark:hover:text-violetAccent-500'}`;
   return (
-    <header className="sticky top-0 z-40 bg-white shadow-sm">
-      {promo && <div className="bg-brand-600 py-1.5 text-center text-xs font-medium text-white">{promo}</div>}
+    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur transition-colors duration-300 dark:border-dark-border dark:bg-dark-surface/95">
+      {promo && <div className="bg-brand-600 py-1.5 text-center text-xs font-medium text-white dark:bg-violetAccent-600">{promo}</div>}
       <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
         <button className="md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">{open ? <FaTimes /> : <FaBars />}</button>
         <Link to="/"><Logo /></Link>
@@ -51,18 +52,19 @@ export default function Navbar({ promo }) {
           <button className="btn-primary rounded-l-none" aria-label="Search"><FaSearch /></button>
         </form>
         <div className="ml-auto flex items-center gap-4 md:ml-0">
-          <Link to="/wishlist" className="relative text-lg text-slate-600" aria-label="Wishlist"><FaHeart />{wishlist.length > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{wishlist.length}</span>}</Link>
-          <Link to="/cart" className="relative text-lg text-slate-600" aria-label="Cart"><FaShoppingCart />{count > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-brand-600 px-1.5 text-[10px] text-white">{count}</span>}</Link>
+          <ThemeToggle />
+          <Link to="/wishlist" className="relative text-lg text-slate-600 transition-colors hover:text-brand-600 dark:text-slate-300 dark:hover:text-violetAccent-500" aria-label="Wishlist"><FaHeart />{wishlist.length > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-red-500 px-1.5 text-[10px] text-white">{wishlist.length}</span>}</Link>
+          <Link to="/cart" className="relative text-lg text-slate-600 transition-colors hover:text-brand-600 dark:text-slate-300 dark:hover:text-violetAccent-500" aria-label="Cart"><FaShoppingCart />{count > 0 && <span className="absolute -right-2 -top-2 rounded-full bg-brand-600 px-1.5 text-[10px] text-white dark:bg-violetAccent-600">{count}</span>}</Link>
           {user ? (
             <div className="relative">
-              <button onClick={() => setMenu(!menu)} className="flex items-center gap-1 text-sm font-medium"><FaUser /> <span className="hidden sm:inline">{user.name.split(' ')[0]}</span></button>
+              <button onClick={() => setMenu(!menu)} className="flex items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-200"><FaUser /> <span className="hidden sm:inline">{user.name.split(' ')[0]}</span></button>
               {menu && (
-                <div className="absolute right-0 mt-2 w-48 rounded-lg border bg-white py-1 text-sm shadow-lg" onClick={() => setMenu(false)}>
-                  {user.role === 'admin' && <Link className="block px-4 py-2 hover:bg-slate-50" to="/admin">Admin Panel</Link>}
-                  <Link className="block px-4 py-2 hover:bg-slate-50" to="/dashboard">Dashboard</Link>
-                  <Link className="block px-4 py-2 hover:bg-slate-50" to="/orders">My Orders</Link>
-                  <Link className="block px-4 py-2 hover:bg-slate-50" to="/profile">My Profile</Link>
-                  <button className="block w-full px-4 py-2 text-left text-red-600 hover:bg-slate-50" onClick={async () => { await logout(); nav('/'); }}>Logout</button>
+                <div className="absolute right-0 mt-2 w-48 rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg dark:border-dark-border dark:bg-dark-card dark:text-slate-200" onClick={() => setMenu(false)}>
+                  {user.role === 'admin' && <Link className="block px-4 py-2 hover:bg-slate-50 dark:hover:bg-dark-surface" to="/admin">Admin Panel</Link>}
+                  <Link className="block px-4 py-2 hover:bg-slate-50 dark:hover:bg-dark-surface" to="/dashboard">Dashboard</Link>
+                  <Link className="block px-4 py-2 hover:bg-slate-50 dark:hover:bg-dark-surface" to="/orders">My Orders</Link>
+                  <Link className="block px-4 py-2 hover:bg-slate-50 dark:hover:bg-dark-surface" to="/profile">My Profile</Link>
+                  <button className="block w-full px-4 py-2 text-left text-red-600 hover:bg-slate-50 dark:text-red-400 dark:hover:bg-dark-surface" onClick={async () => { await logout(); nav('/'); }}>Logout</button>
                 </div>
               )}
             </div>

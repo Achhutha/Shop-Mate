@@ -4,7 +4,7 @@ import { Logo } from './ui';
 
 export default function Footer({ s }) {
   return (
-    <footer className="mt-16 bg-slate-900 text-slate-300">
+    <footer className="mt-16 bg-slate-900 text-slate-300 transition-colors duration-300 dark:border-t dark:border-dark-border dark:bg-dark-surface">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:grid-cols-2 lg:grid-cols-4">
         <div><Logo light /><p className="mt-3 text-sm">{s?.tagline}</p>
           <div className="mt-4 flex gap-3 text-xl"><FaFacebook /><FaInstagram /><FaTwitter /></div></div>

@@ -1,14 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { FaShareAlt, FaLink, FaWhatsapp, FaFacebook, FaHeart, FaRegHeart } from 'react-icons/fa';
-import api, { errMsg, imgUrl } from '../services/api';
+import {
+  FaShareAlt,
+  FaLink,
+  FaWhatsapp,
+  FaFacebook,
+  FaHeart,
+  FaRegHeart,
+  FaShoppingCart,
+  FaBolt,
+  FaCheck,
+  FaSpinner,
+  FaTag,
+  FaShieldAlt,
+  FaTruck,
+} from 'react-icons/fa';
+import api, { errMsg } from '../services/api';
 import useFetch from '../hooks/useFetch';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
-import ProductCard from '../components/ProductCard';
 import { Spinner, ErrorBox, Stars } from '../components/ui';
-import { money, discountPct, dateFmt } from '../utils/helpers';
+import { money, discountPct } from '../utils/helpers';
+import ProductGallery from '../components/product/ProductGallery';
+import ProductSpecsTabs from '../components/product/ProductSpecsTabs';
+import RatingBreakdown from '../components/product/RatingBreakdown';
+import RelatedProductsGrid from '../components/product/RelatedProductsGrid';
 
 export default function ProductDetails() {
   const { slug } = useParams();
@@ -18,72 +35,309 @@ export default function ProductDetails() {
   const { user } = useAuth();
   const { addToCart, toggleWish, inWish } = useShop();
   const nav = useNavigate();
+
   const [qty, setQty] = useState(1);
-  const [img, setImg] = useState(0);
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState('');
+  const [cartStatus, setCartStatus] = useState('idle'); // 'idle' | 'adding' | 'added'
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    setQty(1);
+    setCartStatus('idle');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [slug]);
+
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  const brandName = useMemo(() => {
+    if (!p) return '';
+    if (p.brand) return p.brand;
+    const specBrand = p.specifications?.find((s) => /^brand$/i.test(s.key || ''));
+    return specBrand?.value || p.category?.name || 'Shopmate';
+  }, [p]);
+
   if (loading) return <Spinner />;
   if (error) return <ErrorBox msg={error} />;
+  if (!p) return <ErrorBox msg="Product not found" />;
+
   const url = `${window.location.origin}/products/${p.slug}`;
   const off = discountPct(p);
+  const savings = off > 0 ? Math.max(0, (p.price || 0) - (p.finalPrice || 0)) : 0;
+
+  const stockMeta =
+    p.stock > 5
+      ? { label: `In Stock (${p.stock} available)`, cls: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' }
+      : p.stock > 0
+      ? { label: `Low Stock · Only ${p.stock} left`, cls: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' }
+      : { label: 'Out of Stock', cls: 'bg-red-500/15 text-red-300 border border-red-500/30' };
+
+  const handleAddToCart = () => {
+    if (p.stock < 1 || cartStatus === 'adding') return;
+    setCartStatus('adding');
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      addToCart(p, qty);
+      setCartStatus('added');
+      timerRef.current = setTimeout(() => setCartStatus('idle'), 1500);
+    }, 220);
+  };
+
+  const handleBuyNow = () => {
+    if (p.stock < 1) return;
+    nav('/checkout', { state: { buyNow: { product: p, qty } } });
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied');
+    } catch {
+      toast.error('Could not copy link');
+    }
+  };
+
   const share = async () => {
-    if (navigator.share) { try { await navigator.share({ title: p.name, text: `Check out ${p.name}`, url }); } catch { /* cancelled */ } }
-    else copy();
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: p.name, text: `Check out ${p.name}`, url });
+      } catch {
+        /* cancelled */
+      }
+    } else {
+      copy();
+    }
   };
-  const copy = async () => { try { await navigator.clipboard.writeText(url); toast.success('Link copied'); } catch { toast.error('Could not copy link'); } };
-  const submit = async (e) => {
-    e.preventDefault();
-    try { await api.post(`/products/${p._id}/reviews`, { rating, comment }); toast.success('Review submitted'); setComment(''); rv.reload(); }
-    catch (er) { toast.error(errMsg(er)); }
+
+  const submitReview = async ({ rating, comment }) => {
+    try {
+      await api.post(`/products/${p._id}/reviews`, { rating, comment });
+      toast.success('Review submitted');
+      rv.reload();
+      return true;
+    } catch (er) {
+      toast.error(errMsg(er));
+      return false;
+    }
   };
+
   return (
-    <div>
-      <div className="grid gap-8 md:grid-cols-2">
-        <div>
-          <div className="card aspect-square overflow-hidden"><img src={imgUrl(p.images[img])} alt={p.name} className="h-full w-full object-cover" /></div>
-          <div className="mt-3 flex gap-2 overflow-x-auto">{p.images.map((u, i) => <img key={i} src={imgUrl(u)} onClick={() => setImg(i)} className={`h-16 w-16 cursor-pointer rounded-lg border-2 object-cover ${i === img ? 'border-brand-600' : 'border-transparent'}`} />)}</div>
-        </div>
-        <div>
-          <Link to={`/products?category=${p.category?.slug}`} className="text-sm text-brand-600">{p.category?.name}</Link>
-          <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{p.name}</h1>
-          <div className="mt-2"><Stars value={p.ratingAvg} count={p.ratingCount} /></div>
-          <div className="mt-4 flex items-baseline gap-3"><span className="text-3xl font-extrabold">{money(p.finalPrice)}</span>
-            {off > 0 && <><span className="text-slate-400 line-through">{money(p.price)}</span><span className="badge bg-red-100 text-red-600">{off}% OFF</span></>}</div>
-          <p className={`mt-2 text-sm font-medium ${p.stock > 0 ? 'text-green-600' : 'text-red-600'}`}>{p.stock > 0 ? `${p.stock} in stock` : 'Out of stock'}</p>
-          <p className="mt-4 whitespace-pre-line text-slate-600">{p.description}</p>
-          {p.stock > 0 && (
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              <div className="flex items-center rounded-lg border bg-white">
-                <button className="px-3 py-2" onClick={() => setQty(Math.max(1, qty - 1))}>−</button><span className="w-10 text-center text-sm font-semibold">{qty}</span>
-                <button className="px-3 py-2" onClick={() => setQty(Math.min(p.stock, qty + 1))}>+</button></div>
-              <button className="btn-outline" onClick={() => addToCart(p, qty)}>Add to cart</button>
-              <button className="btn-primary" onClick={() => nav('/checkout', { state: { buyNow: { product: p, qty } } })}>Buy now</button>
-            </div>)}
-          <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
-            <button className="btn-outline !py-1.5" onClick={async () => { if ((await toggleWish(p)) === 'login') nav('/login'); }}>{inWish(p._id) ? <FaHeart className="text-red-500" /> : <FaRegHeart />} Wishlist</button>
-            <button className="btn-outline !py-1.5" onClick={share}><FaShareAlt /> Share</button>
-            <button className="btn-outline !py-1.5" onClick={copy}><FaLink /> Copy link</button>
-            <a className="btn-outline !py-1.5 text-green-600" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${p.name} ${url}`)}`}><FaWhatsapp /> WhatsApp</a>
-            <a className="btn-outline !py-1.5 text-blue-600" target="_blank" rel="noreferrer" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}><FaFacebook /> Facebook</a>
+    <div className="rounded-2xl bg-[#090a14] p-4 text-slate-100 sm:p-6 lg:p-8">
+      {/* Breadcrumb */}
+      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-xs text-slate-400">
+        <Link to="/" className="hover:text-violet-300">Home</Link>
+        <span>/</span>
+        {p.category?.slug && (
+          <>
+            <Link to={`/products?category=${p.category.slug}`} className="hover:text-violet-300">
+              {p.category.name}
+            </Link>
+            <span>/</span>
+          </>
+        )}
+        <span className="truncate font-medium text-slate-200">{p.name}</span>
+      </nav>
+
+      {/* Top Product Section */}
+      <div className="grid gap-8 lg:grid-cols-2 lg:gap-10">
+        <ProductGallery images={p.images} name={p.name} discount={off} />
+
+        <div className="flex flex-col gap-5">
+          {/* Product Info Header */}
+          <div className="card border-white/10 bg-[#13152b] p-5 ring-1 ring-violet-500/20 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Link
+                to={p.category?.slug ? `/products?category=${p.category.slug}` : '/products'}
+                className="badge inline-flex items-center gap-1.5 border border-violet-500/30 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25"
+              >
+                <FaTag className="text-[10px]" />
+                <span>{brandName}</span>
+              </Link>
+              <span className={`badge ${stockMeta.cls}`}>{stockMeta.label}</span>
+            </div>
+
+            <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              {p.name}
+            </h1>
+
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <Stars value={p.ratingAvg} count={p.ratingCount} />
+                <span className="text-xs font-semibold text-slate-300">
+                  {Number(p.ratingAvg || 0).toFixed(1)}
+                </span>
+              </div>
+              {p.sold > 0 && (
+                <span className="text-xs text-slate-400">· {p.sold}+ sold</span>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-baseline gap-3 border-t border-white/10 pt-4">
+              <span className="text-3xl font-extrabold text-white sm:text-4xl">
+                {money(p.finalPrice)}
+              </span>
+              {off > 0 && (
+                <>
+                  <span className="text-base text-slate-400 line-through">
+                    {money(p.price)}
+                  </span>
+                  <span className="badge bg-violet-600 text-white">{off}% OFF</span>
+                  <span className="badge border border-emerald-500/30 bg-emerald-500/15 text-emerald-300">
+                    Save {money(savings)}
+                  </span>
+                </>
+              )}
+            </div>
+
+            {p.description && (
+              <p className="mt-4 line-clamp-4 whitespace-pre-line text-sm leading-relaxed text-slate-300">
+                {p.description}
+              </p>
+            )}
           </div>
-          {p.specifications?.length > 0 && (
-            <table className="mt-6 w-full text-sm"><tbody>{p.specifications.map((s, i) => <tr key={i} className="border-b"><td className="w-1/3 py-2 font-medium text-slate-500">{s.key}</td><td className="py-2">{s.value}</td></tr>)}</tbody></table>)}
+
+          {/* Interactive Purchase Panel */}
+          <div className="card border-white/10 bg-[#13152b] p-5 ring-1 ring-violet-500/20 sm:p-6">
+            {p.stock > 0 ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm font-medium text-slate-300">Quantity</span>
+                  <div className="inline-flex items-center rounded-lg border border-white/10 bg-[#090a14]">
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.max(1, q - 1))}
+                      disabled={qty <= 1}
+                      aria-label="Decrease quantity"
+                      className="px-3.5 py-2 text-sm font-bold text-slate-200 transition hover:bg-white/5 disabled:opacity-40"
+                    >
+                      −
+                    </button>
+                    <span className="w-11 text-center text-sm font-semibold text-white">
+                      {qty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQty((q) => Math.min(p.stock, q + 1))}
+                      disabled={qty >= p.stock}
+                      aria-label="Increase quantity"
+                      className="px-3.5 py-2 text-sm font-bold text-slate-200 transition hover:bg-white/5 disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    disabled={cartStatus === 'adding'}
+                    className={`btn-outline w-full border-violet-500/40 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20 ${
+                      cartStatus === 'added' ? '!border-emerald-500/50 !bg-emerald-500/20 !text-emerald-200' : ''
+                    }`}
+                  >
+                    {cartStatus === 'adding' ? (
+                      <>
+                        <FaSpinner className="animate-spin" /> Adding...
+                      </>
+                    ) : cartStatus === 'added' ? (
+                      <>
+                        <FaCheck /> Added to Cart
+                      </>
+                    ) : (
+                      <>
+                        <FaShoppingCart /> Add to Cart
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleBuyNow}
+                    className="btn-primary w-full shadow-lg shadow-violet-950/50"
+                  >
+                    <FaBolt /> Buy Now
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-3 text-center text-sm font-medium text-red-300">
+                This item is currently out of stock. Add it to your wishlist to check back later.
+              </div>
+            )}
+
+            {/* Quick Trust & Share Row */}
+            <div className="mt-5 grid grid-cols-2 gap-2 border-t border-white/10 pt-4 text-xs text-slate-400">
+              <div className="flex items-center gap-2">
+                <FaTruck className="text-violet-400" />
+                <span>Fast Dispatch &amp; COD</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <FaShieldAlt className="text-violet-400" />
+                <span>7-Day Replacement</span>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/10 pt-4 text-xs">
+              <button
+                type="button"
+                className="btn-outline !px-3 !py-1.5 !text-xs border-white/10 bg-[#090a14] text-slate-200 hover:border-violet-500/40"
+                onClick={async () => {
+                  if ((await toggleWish(p)) === 'login') nav('/login');
+                }}
+              >
+                {inWish(p._id) ? <FaHeart className="text-red-500" /> : <FaRegHeart />}
+                <span>{inWish(p._id) ? 'Wishlisted' : 'Wishlist'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn-outline !px-3 !py-1.5 !text-xs border-white/10 bg-[#090a14] text-slate-200 hover:border-violet-500/40"
+                onClick={share}
+              >
+                <FaShareAlt /> Share
+              </button>
+              <button
+                type="button"
+                className="btn-outline !px-3 !py-1.5 !text-xs border-white/10 bg-[#090a14] text-slate-200 hover:border-violet-500/40"
+                onClick={copy}
+              >
+                <FaLink /> Copy link
+              </button>
+              <a
+                className="btn-outline !px-3 !py-1.5 !text-xs border-white/10 bg-[#090a14] text-emerald-400 hover:border-emerald-500/40"
+                target="_blank"
+                rel="noreferrer"
+                href={`https://wa.me/?text=${encodeURIComponent(`${p.name} ${url}`)}`}
+              >
+                <FaWhatsapp /> WhatsApp
+              </a>
+              <a
+                className="btn-outline !px-3 !py-1.5 !text-xs border-white/10 bg-[#090a14] text-sky-400 hover:border-sky-500/40"
+                target="_blank"
+                rel="noreferrer"
+                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}
+              >
+                <FaFacebook /> Facebook
+              </a>
+            </div>
+          </div>
         </div>
       </div>
-      <section className="mt-12"><h2 className="mb-4 text-xl font-bold">Customer reviews</h2>
-        {rv.data?.reviews.length === 0 && <p className="text-sm text-slate-500">No reviews yet.</p>}
-        <div className="space-y-3">{rv.data?.reviews.map((r) => (
-          <div key={r._id} className="card p-4"><div className="flex items-center justify-between"><span className="font-semibold">{r.user?.name}</span><span className="text-xs text-slate-400">{dateFmt(r.createdAt)}</span></div><Stars value={r.rating} /><p className="mt-1 text-sm text-slate-600">{r.comment}</p></div>))}</div>
-        {user ? (
-          <form onSubmit={submit} className="card mt-6 max-w-lg space-y-3 p-4"><h3 className="font-semibold">Write a review</h3>
-            <p className="text-xs text-slate-500">Only customers with a delivered order of this product can review.</p>
-            <select className="input" value={rating} onChange={(e) => setRating(Number(e.target.value))}>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} stars</option>)}</select>
-            <textarea className="input" rows="3" maxLength="1000" placeholder="Share your experience" value={comment} onChange={(e) => setComment(e.target.value)} />
-            <button className="btn-primary">Submit review</button></form>
-        ) : <p className="mt-4 text-sm"><Link to="/login" className="text-brand-600">Log in</Link> to write a review.</p>}
-      </section>
-      {data.related.length > 0 && <section className="mt-12"><h2 className="mb-4 text-xl font-bold">Related products</h2>
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{data.related.map((r) => <ProductCard key={r._id} p={{ ...r, category: p.category }} />)}</div></section>}
+
+      {/* Specifications / Warranty / Shipping Tabs */}
+      <div className="mt-10">
+        <ProductSpecsTabs specifications={p.specifications} description={p.description} />
+      </div>
+
+      {/* Customer Rating Breakdown & Reviews */}
+      <RatingBreakdown
+        ratingAvg={p.ratingAvg}
+        ratingCount={p.ratingCount}
+        reviews={rv.data?.reviews || []}
+        user={user}
+        onSubmitReview={submitReview}
+      />
+
+      {/* Dynamic Related Products Grid */}
+      <RelatedProductsGrid items={data.related || []} category={p.category} />
     </div>
   );
 }
