@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import api, { errMsg, imgUrl } from '../../services/api';
+import api, { errMsg, imgUrl, onImgError } from '../../services/api';
 import useFetch from '../../hooks/useFetch';
 import { Spinner } from '../../components/ui';
 import { money } from '../../utils/helpers';
@@ -19,7 +19,7 @@ export function AdminProducts() {
       {loading ? <Spinner /> : (
         <div className="card overflow-x-auto"><table className="w-full"><thead className="bg-slate-50"><tr><th className="th">Product</th><th className="th">Category</th><th className="th">Price</th><th className="th">Stock</th><th className="th">Flags</th><th className="th" /></tr></thead>
           <tbody className="divide-y">{data.products.map((p) => (
-            <tr key={p._id}><td className="td"><div className="flex items-center gap-3"><img src={imgUrl(p.images[0])} className="h-10 w-10 rounded object-cover" alt="" />{p.name}</div></td><td className="td">{p.category?.name}</td>
+            <tr key={p._id}><td className="td"><div className="flex items-center gap-3"><img src={imgUrl(p.images?.[0])} onError={onImgError} className="h-10 w-10 shrink-0 rounded bg-slate-50 object-contain p-0.5" alt="" />{p.name}</div></td><td className="td">{p.category?.name}</td>
               <td className="td">{money(p.finalPrice)}{p.finalPrice < p.price && <span className="ml-1 text-xs text-slate-400 line-through">{money(p.price)}</span>}</td>
               <td className={`td ${p.stock <= 5 ? 'font-bold text-red-600' : ''}`}>{p.stock}</td><td className="td">{p.featured && <span className="badge bg-amber-100 text-amber-700">Featured</span>} {!p.active && <span className="badge bg-slate-200">Hidden</span>}</td>
               <td className="td whitespace-nowrap"><Link className="mr-3 text-brand-600" to={`/admin/products/${p._id}/edit`}>Edit</Link><button className="text-red-500" onClick={() => del(p)}>Delete</button></td></tr>))}</tbody></table>

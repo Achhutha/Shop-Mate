@@ -10,6 +10,11 @@ api.interceptors.request.use((c) => {
 });
 
 export const errMsg = (e) => e?.response?.data?.message || e?.message || 'Something went wrong';
-export const imgUrl = (u) => (!u ? 'https://placehold.co/600x600?text=No+Image' : /^https?:/.test(u) ? u : BASE + u);
+export const FALLBACK_IMG = 'https://placehold.co/600x600?text=No+Image';
+export const imgUrl = (u) => (!u ? FALLBACK_IMG : /^https?:/.test(u) ? u : BASE + u);
+export const onImgError = (e) => {
+  e.currentTarget.onerror = null;
+  e.currentTarget.src = FALLBACK_IMG;
+};
 export const aiSearchProducts = (payload) => api.post('/ai/search', payload).then((r) => r.data);
 export default api;

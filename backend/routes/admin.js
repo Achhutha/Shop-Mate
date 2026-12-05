@@ -56,12 +56,18 @@ r.get('/reports/sales.csv', async (req, res) => {
 });
 
 // ---- Products ----
-const productBody = (b) => ({
-  name: b.name, description: b.description, category: b.category, price: Number(b.price), discountPrice: Number(b.discountPrice) || 0,
-  stock: Math.floor(Number(b.stock)), featured: !!b.featured, active: b.active !== false,
-  images: Array.isArray(b.images) ? b.images.filter((u) => typeof u === 'string').slice(0, 10) : [],
-  specifications: (Array.isArray(b.specifications) ? b.specifications : []).filter((s) => s.key && s.value).map((s) => ({ key: s.key, value: s.value })),
-});
+const isAllowedImageUrl = (u) => typeof u === 'string' && !u.startsWith('data:') && (/^https:\/\//i.test(u.trim()) || /^\/uploads\//.test(u.trim()));
+
+const productBody = (b) => {
+  const rawImages = Array.isArray(b.images) ? b.images.filter((u) => typeof u === 'string').map((u) => u.trim()).filter(Boolean).slice(0, 10) : [];
+  if (rawImages.some((u) => !isAllowedImageUrl(u))) fail(400, 'Product images must be valid https:// URLs (base64 data URIs are not allowed)');
+  return {
+    name: b.name, description: b.description, category: b.category, price: Number(b.price), discountPrice: Number(b.discountPrice) || 0,
+    stock: Math.floor(Number(b.stock)), featured: !!b.featured, active: b.active !== false,
+    images: rawImages,
+    specifications: (Array.isArray(b.specifications) ? b.specifications : []).filter((s) => s.key && s.value).map((s) => ({ key: s.key, value: s.value })),
+  };
+};
 r.get('/products', async (req, res) => {
   const f = {};
   if (req.query.q) f.name = { $regex: escapeRegex(req.query.q), $options: 'i' };

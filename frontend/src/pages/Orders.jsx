@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { FaCheckCircle } from 'react-icons/fa';
-import api, { errMsg, imgUrl } from '../services/api';
+import api, { errMsg, imgUrl, onImgError } from '../services/api';
 import useFetch from '../hooks/useFetch';
 import { Spinner, ErrorBox, Empty } from '../components/ui';
 import { money, dateFmt, STATUS_COLORS } from '../utils/helpers';
@@ -19,7 +19,7 @@ export function Orders() {
       <div className="space-y-3">{data.orders.map((o) => (
         <Link to={`/orders/${o._id}`} key={o._id} className="card flex flex-wrap items-center justify-between gap-3 p-4 hover:shadow-md">
           <div><div className="font-semibold">#{o._id.slice(-8).toUpperCase()}</div><div className="text-xs text-slate-500">{dateFmt(o.createdAt)} · {o.items.length} item(s)</div></div>
-          <div className="flex -space-x-2">{o.items.slice(0, 3).map((i, k) => <img key={k} src={imgUrl(i.image)} className="h-10 w-10 rounded-full border-2 border-white object-cover" alt="" />)}</div>
+          <div className="flex -space-x-2">{o.items.slice(0, 3).map((i, k) => <img key={k} src={imgUrl(i.image)} onError={onImgError} className="h-10 w-10 rounded-full border-2 border-white bg-slate-50 object-cover" alt="" />)}</div>
           <div className="text-right"><div className="font-bold">{money(o.total)}</div><Badge v={o.status} /></div>
         </Link>))}</div></div>
   );
@@ -44,7 +44,7 @@ export function OrderDetails() {
       {o.trackingNote && <div className="card p-4 text-sm"><b>Shipping update:</b> {o.trackingNote}</div>}
       <div className="grid gap-5 md:grid-cols-[1fr_320px]">
         <div className="card divide-y">{o.items.map((i, k) => (
-          <div key={k} className="flex items-center gap-3 p-3"><img src={imgUrl(i.image)} className="h-16 w-16 rounded-lg object-cover" alt="" />
+          <div key={k} className="flex items-center gap-3 p-3"><img src={imgUrl(i.image)} onError={onImgError} className="h-16 w-16 rounded-lg bg-slate-50 object-contain p-1" alt="" />
             <div className="flex-1 text-sm"><div className="font-semibold">{i.name}</div><div className="text-slate-500">{money(i.price)} × {i.qty}</div></div><div className="font-bold">{money(i.price * i.qty)}</div></div>))}</div>
         <div className="space-y-4">
           <div className="card space-y-1 p-4 text-sm"><div className="flex justify-between"><span>Subtotal</span><span>{money(o.subtotal)}</span></div>

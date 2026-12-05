@@ -11,7 +11,7 @@ import {
   FaCheck,
   FaTimes,
 } from 'react-icons/fa';
-import api, { errMsg, imgUrl } from '../services/api';
+import api, { errMsg, imgUrl, onImgError } from '../services/api';
 import { useShop } from '../context/ShopContext';
 import { useAuth } from '../context/AuthContext';
 import { money, discountPct } from '../utils/helpers';
@@ -138,8 +138,9 @@ export default function Cart() {
                 >
                   <img
                     src={imgUrl(p.images?.[0])}
+                    onError={onImgError}
                     alt={p.name}
-                    className="h-full w-full object-cover transition duration-300 hover:scale-105"
+                    className="h-full w-full object-contain p-1 transition duration-300 hover:scale-105"
                   />
                 </Link>
 

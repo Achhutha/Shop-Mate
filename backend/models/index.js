@@ -57,7 +57,15 @@ const productSchema = new Schema({
   discountPrice: { type: Number, default: 0, min: 0 },
   finalPrice: { type: Number, index: true },
   stock: { type: Number, required: true, min: [0, 'Stock cannot be negative'], default: 0 },
-  images: [String],
+  images: {
+    type: [String],
+    validate: {
+      validator: (arr) =>
+        Array.isArray(arr) &&
+        arr.every((u) => typeof u === 'string' && !u.startsWith('data:') && (/^https:\/\//i.test(u) || /^\/uploads\//.test(u))),
+      message: 'Product images must be valid https:// URLs (base64 data URIs are not allowed)',
+    },
+  },
   category: ref('Category', { required: [true, 'Category is required'], index: true }),
   featured: { type: Boolean, default: false },
   active: { type: Boolean, default: true },
