@@ -29,3 +29,23 @@ export const adminOnly = (req, res, next) => {
   if (req.user?.role !== 'admin') fail(403, 'Administrator access required');
   next();
 };
+
+export const optionalProtect = async (req, res, next) => {
+  const token = getToken(req);
+  if (!token) {
+    req.user = null;
+    return next();
+  }
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const user = await User.findById(decoded.id);
+    if (user && user.isVerified && !user.isBlocked) {
+      req.user = user;
+    } else {
+      req.user = null;
+    }
+  } catch {
+    req.user = null;
+  }
+  next();
+};

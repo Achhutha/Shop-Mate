@@ -1,14 +1,16 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { FaHeart, FaRegHeart, FaShoppingCart } from 'react-icons/fa';
 import { imgUrl, onImgError } from '../services/api';
-import { money, discountPct } from '../utils/helpers';
+import { money, discountPct, availableStock } from '../utils/helpers';
 import { useShop } from '../context/ShopContext';
 import { Stars } from './ui';
 
-export default function ProductCard({ p }) {
+export default function ProductCard({ p, reason, matchTag }) {
   const { addToCart, toggleWish, inWish } = useShop();
   const nav = useNavigate();
   const off = discountPct(p);
+  const avail = availableStock(p);
+  const badgeText = reason || matchTag || p?.matchTag;
   const wish = async () => { if ((await toggleWish(p)) === 'login') nav('/login'); };
   return (
     <div className="card group flex flex-col overflow-hidden transition hover:shadow-lg">
@@ -20,6 +22,11 @@ export default function ProductCard({ p }) {
       <div className="flex flex-1 flex-col gap-1 p-3">
         <span className="text-xs text-slate-400">{p.category?.name}</span>
         <Link to={`/products/${p.slug}`} className="line-clamp-2 text-sm font-semibold hover:text-brand-600">{p.name}</Link>
+        {badgeText && (
+          <span className="inline-flex w-fit items-center rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-medium text-brand-700">
+            {badgeText}
+          </span>
+        )}
         <Stars value={p.ratingAvg} count={p.ratingCount} />
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           <div className="min-w-0">
@@ -27,9 +34,9 @@ export default function ProductCard({ p }) {
               <span className="text-base font-bold sm:text-lg">{money(p.finalPrice)}</span>
               {off > 0 && <span className="text-xs text-slate-400 line-through">{money(p.price)}</span>}
             </div>
-            <div className={`text-xs ${p.stock > 0 ? (p.stock <= 5 ? 'text-orange-600' : 'text-green-600') : 'text-red-600'}`}>{p.stock > 0 ? (p.stock <= 5 ? `Only ${p.stock} left` : 'In stock') : 'Out of stock'}</div>
+            <div className={`text-xs ${avail > 0 ? (avail <= 5 ? 'text-orange-600' : 'text-green-600') : 'text-red-600'}`}>{avail > 0 ? (avail <= 5 ? `Only ${avail} left` : 'In stock') : 'Out of stock'}</div>
           </div>
-          <button disabled={p.stock < 1} onClick={() => addToCart(p)} className="btn-primary shrink-0 !p-2.5" aria-label="Add to cart"><FaShoppingCart /></button>
+          <button disabled={avail < 1} onClick={() => addToCart(p)} className="btn-primary shrink-0 !p-2.5" aria-label="Add to cart"><FaShoppingCart /></button>
         </div>
       </div>
     </div>

@@ -7,7 +7,9 @@ import { fileURLToPath } from 'url';
 import { User, Product, Category, Order, Review, Coupon, Setting, STATUSES } from '../models/index.js';
 import { protect, adminOnly } from '../middleware/auth.js';
 import { fail, escapeRegex } from '../utils/index.js';
-import { cancelOrder } from './orders.js';
+import { transitionOrderState } from '../services/orderStateMachine.js';
+import { logAudit, getAuditLogs } from '../services/auditService.js';
+import { getAdminAnalytics } from '../services/analyticsService.js';
 
 const r = Router();
 r.use(protect, adminOnly);
@@ -25,14 +27,24 @@ const upload = multer({
 
 r.post('/upload', upload.array('images', 8), (req, res) => res.json({ urls: req.files.map((f) => `/uploads/${f.filename}`) }));
 
+r.get('/analytics', async (req, res) => {
+  const analytics = await getAdminAnalytics(req.query);
+  res.json(analytics);
+});
+
+r.get('/audit-logs', async (req, res) => {
+  const result = await getAuditLogs(req.query);
+  res.json(result);
+});
+
 // ---- Dashboard ----
 r.get('/stats', async (req, res) => {
   const since = new Date(); since.setMonth(since.getMonth() - 11, 1); since.setHours(0, 0, 0, 0);
-  const live = { status: { $ne: 'Cancelled' } };
+  const live = { status: { $nin: ['CANCELLED', 'EXPIRED', 'REFUNDED'] } };
   const [users, products, orders, rev, pending, delivered, lowStock, recent, monthly] = await Promise.all([
     User.countDocuments({ role: 'user' }), Product.countDocuments(), Order.countDocuments(),
     Order.aggregate([{ $match: live }, { $group: { _id: null, t: { $sum: '$total' } } }]),
-    Order.countDocuments({ status: 'Pending' }), Order.countDocuments({ status: 'Delivered' }),
+    Order.countDocuments({ status: 'PENDING_PAYMENT' }), Order.countDocuments({ status: 'DELIVERED' }),
     Product.find({ stock: { $lte: 5 } }).select('name stock images').sort('stock').limit(10),
     Order.find().sort('-createdAt').limit(8).populate('user', 'name'),
     Order.aggregate([{ $match: { ...live, createdAt: { $gte: since } } },
@@ -44,7 +56,7 @@ r.get('/stats', async (req, res) => {
 });
 
 r.get('/reports/sales.csv', async (req, res) => {
-  const f = { status: { $ne: 'Cancelled' } };
+  const f = { status: { $nin: ['CANCELLED', 'EXPIRED', 'REFUNDED'] } };
   if (req.query.from) f.createdAt = { ...(f.createdAt || {}), $gte: new Date(req.query.from) };
   if (req.query.to) f.createdAt = { ...(f.createdAt || {}), $lte: new Date(req.query.to) };
   const orders = await Order.find(f).populate('user', 'name email').sort('createdAt');
@@ -80,16 +92,45 @@ r.get('/products/:id', async (req, res) => {
   if (!p) fail(404, 'Product not found');
   res.json({ product: p });
 });
-r.post('/products', async (req, res) => res.status(201).json({ product: await Product.create(productBody(req.body)) }));
+r.post('/products', async (req, res) => {
+  const product = await Product.create(productBody(req.body));
+  logAudit({
+    action: 'PRODUCT_CREATED',
+    resource: 'Product',
+    resourceId: product._id,
+    after: { name: product.name, price: product.price, stock: product.stock },
+    req,
+  });
+  res.status(201).json({ product });
+});
 r.put('/products/:id', async (req, res) => {
   const p = await Product.findById(req.params.id);
   if (!p) fail(404, 'Product not found');
+  const before = { name: p.name, price: p.price, discountPrice: p.discountPrice, stock: p.stock, active: p.active, featured: p.featured };
   Object.assign(p, productBody(req.body));
   await p.save();
+  logAudit({
+    action: before.stock !== p.stock ? 'PRODUCT_STOCK_ADJUSTED' : 'PRODUCT_UPDATED',
+    resource: 'Product',
+    resourceId: p._id,
+    before,
+    after: { name: p.name, price: p.price, discountPrice: p.discountPrice, stock: p.stock, active: p.active, featured: p.featured },
+    req,
+  });
   res.json({ product: p });
 });
 r.delete('/products/:id', async (req, res) => {
+  const existing = await Product.findById(req.params.id).lean();
   await Product.deleteOne({ _id: req.params.id });
+  if (existing) {
+    logAudit({
+      action: 'PRODUCT_DELETED',
+      resource: 'Product',
+      resourceId: req.params.id,
+      before: { name: existing.name, stock: existing.stock },
+      req,
+    });
+  }
   res.json({ message: 'Product deleted' });
 });
 
@@ -139,8 +180,17 @@ r.patch('/users/:id/block', async (req, res) => {
   const u = await User.findById(req.params.id);
   if (!u) fail(404, 'User not found');
   if (u.role === 'admin') fail(403, 'Administrators cannot be blocked here');
+  const prevBlocked = u.isBlocked;
   u.isBlocked = !!req.body.blocked;
   await u.save();
+  logAudit({
+    action: 'USER_BLOCK_CHANGED',
+    resource: 'User',
+    resourceId: u._id,
+    before: { isBlocked: prevBlocked },
+    after: { isBlocked: u.isBlocked },
+    req,
+  });
   res.json({ user: u });
 });
 r.delete('/users/:id', async (req, res) => {
@@ -148,10 +198,17 @@ r.delete('/users/:id', async (req, res) => {
   const u = await User.findById(req.params.id);
   if (!u) fail(404, 'User not found');
   if (u.role === 'admin') fail(403, 'Administrators cannot be deleted here');
-  if (await Order.exists({ user: u._id, status: { $in: ['Pending', 'Confirmed', 'Processing', 'Shipped'] } }))
+  if (await Order.exists({ user: u._id, status: { $in: ['PENDING_PAYMENT', 'PAID', 'PROCESSING', 'SHIPPED'] } }))
     fail(400, 'User has open orders. Block the account instead, or finish the orders first');
   u.isBlocked = true; // deactivate, keep order history intact
   await u.save();
+  logAudit({
+    action: 'USER_DEACTIVATED',
+    resource: 'User',
+    resourceId: u._id,
+    after: { isBlocked: true },
+    req,
+  });
   res.json({ message: 'Account deactivated (blocked). Order history retained' });
 });
 
@@ -174,19 +231,21 @@ r.get('/orders/:id', async (req, res) => {
   res.json({ order: o });
 });
 r.put('/orders/:id', async (req, res) => {
-  const o = await Order.findById(req.params.id);
+  let o = await Order.findById(req.params.id);
   if (!o) fail(404, 'Order not found');
-  const { status, trackingNote, shippingAddress } = req.body;
+  const { status, trackingNote, shippingAddress, reason } = req.body;
   if (trackingNote !== undefined) o.trackingNote = String(trackingNote).slice(0, 300);
   if (shippingAddress) for (const k of ['fullName', 'phone', 'line1', 'line2', 'city', 'state', 'pincode']) if (shippingAddress[k] !== undefined) o.shippingAddress[k] = String(shippingAddress[k]).slice(0, 200);
+  if (trackingNote !== undefined || shippingAddress) await o.save();
+
   if (status && status !== o.status) {
-    if (!STATUSES.includes(status)) fail(400, 'Invalid status');
-    if (o.status === 'Cancelled') fail(400, 'Cancelled orders cannot be reopened');
-    if (status === 'Cancelled') { await cancelOrder(o); return res.json({ order: o }); }
-    o.status = status; o.history.push({ status });
-    if (status === 'Delivered' && o.paymentMethod === 'COD') o.paymentStatus = 'Paid';
+    o = await transitionOrderState(o._id, status, {
+      reason: reason || 'Updated by admin',
+      source: 'admin',
+      userId: req.user._id,
+      req,
+    });
   }
-  await o.save();
   res.json({ order: o });
 });
 

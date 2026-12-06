@@ -15,7 +15,10 @@ import shopRoutes from './routes/shop.js';
 import orderRoutes from './routes/orders.js';
 import adminRoutes from './routes/admin.js';
 import aiRoutes from './routes/aiRoutes.js';
+import paymentRoutes from './routes/payment.js';
+import webhookRoutes from './routes/webhook.js';
 import { notFound, errorHandler } from './middleware/error.js';
+import { cleanupExpiredReservations } from './services/reservationService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16) {
@@ -45,6 +48,7 @@ app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
+app.use('/api/webhooks', webhookRoutes);
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
 app.use(mongoSanitize());
@@ -57,11 +61,19 @@ app.use('/api/users', userRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/ai', aiRoutes);
+app.use('/api/payment', paymentRoutes);
 app.use('/api', shopRoutes);
 app.use(notFound);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 connectDB()
-  .then(() => app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`)))
+  .then(() => {
+    setInterval(() => {
+      cleanupExpiredReservations().catch((err) => {
+        console.error('Reservation cleanup error:', err.message);
+      });
+    }, 60 * 1000);
+    app.listen(PORT, () => console.log(`API running on http://localhost:${PORT}`));
+  })
   .catch((e) => { console.error('Failed to start:', e.message); process.exit(1); });

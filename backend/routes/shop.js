@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
-import { Product, Category, Review, Order, Setting } from '../models/index.js';
+import { Product, Category, Review, Order, Setting, StockReservation } from '../models/index.js';
 import { protect } from '../middleware/auth.js';
 import { fail, escapeRegex } from '../utils/index.js';
 import { getSettings, findCoupon } from '../services/pricing.js';
+import { reserveStock, releaseReservation } from '../services/reservationService.js';
 
 const r = Router();
-const CARD = 'name slug price discountPrice finalPrice images stock ratingAvg ratingCount featured sold category createdAt';
+const CARD = 'name slug price discountPrice finalPrice images stock reservedStock ratingAvg ratingCount featured sold category createdAt';
 
 r.get('/settings', async (req, res) => res.json({ settings: await getSettings() }));
 r.get('/categories', async (req, res) => res.json({ categories: await Category.find().sort('name') }));
@@ -60,7 +61,7 @@ r.get('/products/:id/reviews', async (req, res) => {
 r.post('/products/:id/reviews', protect, async (req, res) => {
   const rating = Number(req.body.rating);
   if (!(rating >= 1 && rating <= 5)) fail(400, 'Rating must be between 1 and 5');
-  const bought = await Order.exists({ user: req.user._id, status: 'Delivered', 'items.product': req.params.id });
+  const bought = await Order.exists({ user: req.user._id, status: { $in: ['DELIVERED', 'Delivered'] }, 'items.product': req.params.id });
   if (!bought) fail(403, 'Only verified purchasers (delivered orders) can review this product');
   await Review.findOneAndUpdate({ product: req.params.id, user: req.user._id },
     { rating, comment: String(req.body.comment || '').slice(0, 1000) }, { upsert: true, runValidators: true });
@@ -73,6 +74,20 @@ r.post('/coupons/validate', async (req, res) => {
   const subtotal = Number(req.body.subtotal) || 0;
   const c = await findCoupon(req.body.code || '', subtotal);
   res.json({ code: c.code, percent: c.percent });
+});
+
+r.post('/reservations', protect, async (req, res) => {
+  const { items, holdMinutes } = req.body;
+  const reservation = await reserveStock(req.user._id, items, holdMinutes);
+  res.status(201).json({ reservation });
+});
+
+r.post('/reservations/:id/release', protect, async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) fail(400, 'Invalid reservation ID');
+  const existing = await StockReservation.findOne({ _id: req.params.id, user: req.user._id });
+  if (!existing) fail(404, 'Stock reservation not found');
+  const reservation = await releaseReservation(req.params.id);
+  res.json({ reservation });
 });
 
 export default r;

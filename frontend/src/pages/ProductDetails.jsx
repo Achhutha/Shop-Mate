@@ -16,12 +16,12 @@ import {
   FaShieldAlt,
   FaTruck,
 } from 'react-icons/fa';
-import api, { errMsg } from '../services/api';
+import api, { errMsg, recordProductView } from '../services/api';
 import useFetch from '../hooks/useFetch';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { Spinner, ErrorBox, Stars } from '../components/ui';
-import { money, discountPct } from '../utils/helpers';
+import { money, discountPct, availableStock } from '../utils/helpers';
 import ProductGallery from '../components/product/ProductGallery';
 import ProductSpecsTabs from '../components/product/ProductSpecsTabs';
 import RatingBreakdown from '../components/product/RatingBreakdown';
@@ -48,6 +48,12 @@ export default function ProductDetails() {
 
   useEffect(() => () => clearTimeout(timerRef.current), []);
 
+  useEffect(() => {
+    if (user?._id && p?._id) {
+      recordProductView(p._id).catch(() => {});
+    }
+  }, [user?._id, p?._id]);
+
   const brandName = useMemo(() => {
     if (!p) return '';
     if (p.brand) return p.brand;
@@ -62,16 +68,17 @@ export default function ProductDetails() {
   const url = `${window.location.origin}/products/${p.slug}`;
   const off = discountPct(p);
   const savings = off > 0 ? Math.max(0, (p.price || 0) - (p.finalPrice || 0)) : 0;
+  const avail = availableStock(p);
 
   const stockMeta =
-    p.stock > 5
-      ? { label: `In Stock (${p.stock} available)`, cls: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' }
-      : p.stock > 0
-      ? { label: `Low Stock · Only ${p.stock} left`, cls: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' }
+    avail > 5
+      ? { label: `In Stock (${avail} available)`, cls: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' }
+      : avail > 0
+      ? { label: `Low Stock · Only ${avail} left`, cls: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' }
       : { label: 'Out of Stock', cls: 'bg-red-500/15 text-red-300 border border-red-500/30' };
 
   const handleAddToCart = () => {
-    if (p.stock < 1 || cartStatus === 'adding') return;
+    if (avail < 1 || cartStatus === 'adding') return;
     setCartStatus('adding');
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
@@ -82,7 +89,7 @@ export default function ProductDetails() {
   };
 
   const handleBuyNow = () => {
-    if (p.stock < 1) return;
+    if (avail < 1) return;
     nav('/checkout', { state: { buyNow: { product: p, qty } } });
   };
 
@@ -196,7 +203,7 @@ export default function ProductDetails() {
 
           {/* Interactive Purchase Panel */}
           <div className="card border-white/10 bg-[#13152b] p-5 ring-1 ring-violet-500/20 sm:p-6">
-            {p.stock > 0 ? (
+            {avail > 0 ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm font-medium text-slate-300">Quantity</span>
@@ -215,8 +222,8 @@ export default function ProductDetails() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setQty((q) => Math.min(p.stock, q + 1))}
-                      disabled={qty >= p.stock}
+                      onClick={() => setQty((q) => Math.min(avail, q + 1))}
+                      disabled={qty >= avail}
                       aria-label="Increase quantity"
                       className="px-3.5 py-2 text-sm font-bold text-slate-200 transition hover:bg-white/5 disabled:opacity-40"
                     >
