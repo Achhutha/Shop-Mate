@@ -17,4 +17,6 @@ export const onImgError = (e) => {
   e.currentTarget.src = FALLBACK_IMG;
 };
 export const aiSearchProducts = (payload) => api.post('/ai/search', payload).then((r) => r.data);
+export const getRecommendations = (params = {}) => api.get('/ai/recommendations', { params }).then((r) => r.data);
+export const recordProductView = (productId) => api.post('/users/history', { productId }).then((r) => r.data);
 export default api;

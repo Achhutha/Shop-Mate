@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { body } from 'express-validator';
-import { User, Address, Cart, Wishlist } from '../models/index.js';
+import mongoose from 'mongoose';
+import { User, Address, Cart, Wishlist, Product } from '../models/index.js';
 import { protect } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { fail } from '../utils/index.js';
@@ -71,6 +72,35 @@ r.post('/wishlist/:productId', async (req, res) => {
   w.products = has ? w.products.filter((p) => String(p) !== id) : [...w.products, id];
   await w.save();
   res.json({ added: !has });
+});
+
+// View History
+r.post('/history', async (req, res) => {
+  const productId = String(req.body.productId || req.body.product || '');
+  if (!mongoose.isValidObjectId(productId)) fail(400, 'Invalid product ID');
+
+  const product = await Product.findOne({ _id: productId, active: true }).select('_id category').lean();
+  if (!product) fail(404, 'Product not found');
+
+  await User.updateOne(
+    { _id: req.user._id },
+    { $pull: { recentViews: { product: product._id } } }
+  );
+  const updated = await User.findByIdAndUpdate(
+    req.user._id,
+    {
+      $push: {
+        recentViews: {
+          $each: [{ product: product._id, category: product.category, viewedAt: new Date() }],
+          $position: 0,
+          $slice: 20,
+        },
+      },
+    },
+    { new: true, select: 'recentViews' }
+  ).lean();
+
+  res.status(201).json({ recentViews: updated?.recentViews || [] });
 });
 
 export default r;

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { body } from 'express-validator';
+import { body, query } from 'express-validator';
+import { optionalProtect } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { aiSearchProducts } from '../controllers/aiController.js';
+import { aiSearchProducts, getAiRecommendations } from '../controllers/aiController.js';
 
 const router = Router();
 
@@ -27,6 +28,16 @@ router.post(
   ],
   validate,
   aiSearchProducts,
+);
+
+router.get(
+  '/recommendations',
+  optionalProtect,
+  [
+    query('limit').optional().isInt({ min: 1, max: 24 }).withMessage('Limit must be between 1 and 24'),
+  ],
+  validate,
+  getAiRecommendations,
 );
 
 export default router;

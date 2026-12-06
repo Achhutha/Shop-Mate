@@ -7,6 +7,7 @@ import { protect } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { fail, sign } from '../utils/index.js';
 import { sendOtp, checkOtp } from '../services/otp.js';
+import { logAudit } from '../services/auditService.js';
 
 const r = Router();
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 25, message: { message: 'Too many attempts. Try again later' } });
@@ -46,6 +47,15 @@ r.post('/verify-otp', limiter, [email, otpRule], validate, async (req, res) => {
   await checkOtp(user.email, 'verify', req.body.otp);
   user.isVerified = true;
   await user.save();
+  logAudit({
+    user: user._id,
+    action: 'USER_EMAIL_VERIFIED',
+    resource: 'User',
+    resourceId: user._id,
+    before: { isVerified: false },
+    after: { isVerified: true },
+    req,
+  });
   res.json({ message: 'Email verified. You can now log in' });
 });
 
@@ -62,6 +72,14 @@ r.post('/login', limiter, [email, body('password').notEmpty().withMessage('Passw
   if (!user.isVerified) return res.status(403).json({ message: 'Please verify your email first', needsVerification: true, email: user.email });
   if (user.isBlocked) fail(403, 'Your account has been blocked. Contact support');
   const token = issue(res, user, req.body.remember);
+  logAudit({
+    user: user._id,
+    action: 'USER_LOGIN',
+    resource: 'User',
+    resourceId: user._id,
+    meta: { role: user.role },
+    req,
+  });
   res.json({ token, user: out(user) });
 });
 
@@ -80,6 +98,13 @@ r.post('/reset-password', limiter, [email, otpRule, password], validate, async (
   await checkOtp(user.email, 'reset', req.body.otp);
   user.password = await bcrypt.hash(req.body.password, 12);
   await user.save();
+  logAudit({
+    user: user._id,
+    action: 'USER_PASSWORD_RESET',
+    resource: 'User',
+    resourceId: user._id,
+    req,
+  });
   res.json({ message: 'Password reset successful. Please log in' });
 });
 

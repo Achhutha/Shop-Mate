@@ -13,6 +13,12 @@ export const User = model('User', new Schema({
   role: { type: String, enum: ['user', 'admin'], default: 'user' },
   isVerified: { type: Boolean, default: false },
   isBlocked: { type: Boolean, default: false },
+  recentViews: [{
+    product: ref('Product'),
+    category: ref('Category'),
+    viewedAt: { type: Date, default: Date.now },
+    _id: false,
+  }],
 }, T));
 
 export const Address = model('Address', new Schema({
@@ -57,6 +63,7 @@ const productSchema = new Schema({
   discountPrice: { type: Number, default: 0, min: 0 },
   finalPrice: { type: Number, index: true },
   stock: { type: Number, required: true, min: [0, 'Stock cannot be negative'], default: 0 },
+  reservedStock: { type: Number, default: 0, min: 0 },
   images: {
     type: [String],
     validate: {
@@ -97,7 +104,18 @@ export const Wishlist = model('Wishlist', new Schema({
   products: [ref('Product')],
 }, T));
 
-export const STATUSES = ['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'];
+export const ORDER_STATUSES = [
+  'PENDING_PAYMENT',
+  'PAID',
+  'PROCESSING',
+  'SHIPPED',
+  'DELIVERED',
+  'CANCELLED',
+  'EXPIRED',
+  'REFUNDED',
+];
+export const STATUSES = ORDER_STATUSES;
+
 const orderSchema = new Schema({
   user: ref('User', { required: true, index: true }),
   items: [{ product: ref('Product'), name: String, image: String, price: Number, qty: Number, _id: false }],
@@ -105,14 +123,65 @@ const orderSchema = new Schema({
   subtotal: Number, discount: { type: Number, default: 0 }, shipping: { type: Number, default: 0 }, total: Number,
   coupon: String,
   paymentMethod: { type: String, enum: ['COD', 'Razorpay'], default: 'COD' },
-  paymentStatus: { type: String, enum: ['Pending', 'Paid', 'Failed', 'Refund Pending'], default: 'Pending' },
-  razorpayOrderId: String, razorpayPaymentId: String,
-  status: { type: String, enum: STATUSES, default: 'Pending', index: true },
+  paymentStatus: { type: String, enum: ['Pending', 'Paid', 'Failed', 'Refund Pending', 'Refunded'], default: 'Pending' },
+  razorpayOrderId: { type: String, index: true },
+  razorpayPaymentId: { type: String, index: true },
+  paidAt: Date,
+  reservation: ref('StockReservation', { index: true }),
+  status: { type: String, enum: ORDER_STATUSES, default: 'PENDING_PAYMENT', index: true },
   trackingNote: String,
   history: [{ status: String, at: { type: Date, default: Date.now }, _id: false }],
+  stateHistory: {
+    type: [{
+      from: { type: String, default: null },
+      to: { type: String, required: true },
+      reason: String,
+      source: { type: String, default: 'system' },
+      changedAt: { type: Date, default: Date.now },
+      _id: false,
+    }],
+    default: [],
+  },
 }, T);
 orderSchema.index({ createdAt: -1 });
 export const Order = model('Order', orderSchema);
+
+const webhookEventSchema = new Schema({
+  eventId: { type: String, required: true, unique: true, index: true },
+  provider: { type: String, required: true, default: 'razorpay' },
+  eventType: { type: String, required: true },
+  processedAt: { type: Date, default: Date.now },
+  status: { type: String, enum: ['PROCESSING', 'PROCESSED', 'FAILED'], default: 'PROCESSING' },
+  error: String,
+}, T);
+export const WebhookEvent = model('WebhookEvent', webhookEventSchema);
+
+const auditLogSchema = new Schema({
+  user: ref('User', { index: true }),
+  action: { type: String, required: true, index: true },
+  resource: { type: String, required: true, index: true },
+  resourceId: { type: String, index: true },
+  details: {
+    before: Schema.Types.Mixed,
+    after: Schema.Types.Mixed,
+    meta: Schema.Types.Mixed,
+  },
+  ipAddress: String,
+  userAgent: String,
+  timestamp: { type: Date, default: Date.now, index: true },
+}, T);
+auditLogSchema.index({ resource: 1, timestamp: -1 });
+auditLogSchema.index({ action: 1, timestamp: -1 });
+export const AuditLog = model('AuditLog', auditLogSchema);
+
+const stockReservationSchema = new Schema({
+  user: ref('User', { required: true, index: true }),
+  order: ref('Order'),
+  items: [{ product: ref('Product'), qty: Number, _id: false }],
+  status: { type: String, enum: ['ACTIVE', 'CONSUMED', 'RELEASED', 'EXPIRED'], default: 'ACTIVE', index: true },
+  expiresAt: { type: Date, required: true, index: true },
+}, T);
+export const StockReservation = model('StockReservation', stockReservationSchema);
 
 const reviewSchema = new Schema({
   product: ref('Product', { required: true, index: true }),
