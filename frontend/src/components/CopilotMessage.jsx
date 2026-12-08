@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { FaRobot, FaUser, FaCheckCircle, FaTimesCircle, FaShoppingCart, FaBalanceScale, FaLayerGroup } from 'react-icons/fa';
+import { FaRobot, FaUser, FaCheckCircle, FaTimesCircle, FaShoppingCart, FaBalanceScale, FaLayerGroup, FaCamera, FaLightbulb } from 'react-icons/fa';
 import { imgUrl, onImgError } from '../services/api';
 import { money } from '../utils/helpers';
 import CopilotProductCard from './CopilotProductCard';
@@ -198,6 +198,72 @@ function CartConfirmationBox({ action, status, onConfirm, onCancel }) {
   );
 }
 
+function VisualAnalysisCard({ analysis }) {
+  if (!analysis) return null;
+  const { setupType, detectedObjects = [], observations = [], suggestions = [] } = analysis;
+
+  return (
+    <div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3 text-xs dark:border-violetAccent-600/30 dark:bg-violetAccent-600/10">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-brand-700 dark:text-violet-300">
+          <FaCamera className="text-[11px]" />
+          <span>Visual Setup Analysis</span>
+        </div>
+        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-brand-700 shadow-sm dark:bg-dark-card dark:text-violet-300">
+          {setupType}
+        </span>
+      </div>
+
+      {detectedObjects.length > 0 && (
+        <div className="mt-2">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Detected Objects
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {detectedObjects.map((obj) => (
+              <span
+                key={obj}
+                className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-dark-border dark:bg-dark-card dark:text-slate-200"
+              >
+                {obj}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {observations.length > 0 && (
+        <div className="mt-2">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Observations
+          </div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] text-slate-700 dark:text-slate-300">
+            {observations.map((obs) => (
+              <li key={obs}>{obs}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {suggestions.length > 0 && (
+        <div className="mt-2 border-t border-indigo-200/70 pt-2 dark:border-white/10">
+          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            <FaLightbulb className="text-amber-500" />
+            <span>Suggested Additions</span>
+          </div>
+          <div className="mt-1 space-y-1">
+            {suggestions.map((s) => (
+              <div key={s.category} className="text-[11px] text-slate-700 dark:text-slate-200">
+                <span className="font-semibold">{s.category}:</span> {s.reason}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function CopilotMessage({ msg, onRequestCart, onConfirmCart, onCancelCart, onViewDetails }) {
   const isUser = msg.role === 'user';
 
@@ -219,6 +285,12 @@ export default function CopilotMessage({ msg, onRequestCart, onConfirmCart, onCa
       </div>
 
       <div className={`min-w-0 max-w-[85%] space-y-2 ${isUser ? 'items-end text-right' : 'items-start'}`}>
+        {msg.imagePreview && (
+          <div className={`overflow-hidden rounded-xl border border-slate-200 bg-white p-1 dark:border-dark-border dark:bg-dark-card ${isUser ? 'ml-auto w-44' : 'w-44'}`}>
+            <img src={msg.imagePreview} alt="Uploaded setup" className="h-28 w-full rounded-lg object-cover" />
+          </div>
+        )}
+
         <div
           className={`inline-block rounded-2xl px-3.5 py-2 text-left text-xs leading-relaxed sm:text-sm ${
             isUser
@@ -231,6 +303,7 @@ export default function CopilotMessage({ msg, onRequestCart, onConfirmCart, onCa
           {msg.content}
         </div>
 
+        {msg.visualAnalysis && <VisualAnalysisCard analysis={msg.visualAnalysis} />}
         {msg.bundle && <BundleSummary bundle={msg.bundle} />}
         {msg.comparison && <ComparisonTable comparison={msg.comparison} />}
 

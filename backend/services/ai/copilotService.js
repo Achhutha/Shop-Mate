@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { Product, Category } from '../../models/index.js';
 import { escapeRegex, fail } from '../../utils/index.js';
-import { callStructuredAi, getActiveAiInfo } from './aiService.js';
+import { callStructuredAi, callVisionAi, getActiveAiInfo } from './aiService.js';
 import { runIntentSearch, parseFallbackIntent } from './intentSearch.js';
 import { getPersonalizedRecommendations } from './recommendations.js';
 
@@ -30,8 +30,14 @@ const COMPLEMENTARY_MAP = [
   { match: /gaming|gamer/i, terms: ['laptop', 'keyboard', 'headphones', 'earbuds', 'speaker'] },
   { match: /college|student|study|school|workstation|office|programming|coding/i, terms: ['laptop', 'keyboard', 'headphones', 'earbuds', 'backpack', 'lamp', 'notebook', 'pen', 'clean code', 'deep work'] },
   { match: /fitness|workout|gym|sports|running|yoga/i, terms: ['yoga mat', 'dumbbell', 'watch', 'sneakers', 'trainers', 'earbuds', 'football', 'cricket', 'tennis', 'basketball'] },
-  { match: /kitchen|cooking|home/i, terms: ['cookware', 'kettle', 'blender', 'microwave', 'pot', 'lamp'] },
+  { match: /kitchen|cooking|cookware|appliance/i, terms: ['cookware', 'kettle', 'blender', 'microwave', 'pot'] },
 ];
+
+const GENERIC_MODIFIERS = new Set([
+  'electric', 'stainless', 'steel', 'smart', 'portable', 'compact', 'modern',
+  'ergonomic', 'good', 'best', 'affordable', 'budget', 'study', 'office', 'desk',
+  'setup', 'gaming', 'work', 'workspace', 'home', 'accessory', 'accessories', 'set',
+]);
 
 const getAvail = (p) => Math.max(0, Number(p?.stock || 0) - Number(p?.reservedStock || 0));
 
@@ -144,7 +150,7 @@ function buildSystemPrompt(categories, compactCatalog) {
   ].join('\n');
 }
 
-function buildUserPrompt(message, history, contextProducts) {
+function buildUserPrompt(message, history, contextProducts, visualContext = null) {
   const recentHistory = (history || [])
     .slice(-6)
     .map((h) => `${h.role === 'assistant' ? 'Assistant' : 'User'}: ${cleanStr(h.content, 240)}`)
@@ -154,17 +160,29 @@ function buildUserPrompt(message, history, contextProducts) {
     ? `Recently shown products in chat: ${contextProducts.map((p) => `${p._id} (${p.name}, ₹${p.finalPrice})`).join('; ')}`
     : 'No products shown yet in this chat.';
 
+  const visualSummary = visualContext
+    ? [
+        `Previously analyzed user setup photo (${visualContext.setupType}):`,
+        visualContext.detectedObjects?.length ? `- Visible objects: ${visualContext.detectedObjects.join(', ')}` : null,
+        visualContext.observations?.length ? `- Observations: ${visualContext.observations.join('; ')}` : null,
+        visualContext.suggestions?.length
+          ? `- Improvement suggestions: ${visualContext.suggestions.map((s) => `${s.category} (${s.reason})`).join('; ')}`
+          : null,
+      ].filter(Boolean).join('\n')
+    : null;
+
   return [
     recentHistory ? `Conversation history:\n${recentHistory}` : 'Conversation history: (start of conversation)',
+    visualSummary,
     ctxSummary,
     `Current user message: ${JSON.stringify(message)}`,
-  ].join('\n\n');
+  ].filter(Boolean).join('\n\n');
 }
 
 /**
  * Deterministic fallback planner when the LLM provider is unavailable, times out, or fails.
  */
-function fallbackPlan(message, history, contextProducts) {
+function fallbackPlan(message, history, contextProducts, visualContext = null) {
   const lower = message.toLowerCase();
   const budget = parseBudgetFromText(message);
 
@@ -183,6 +201,18 @@ function fallbackPlan(message, history, contextProducts) {
       action: 'compare_products',
       reply: 'Here is a side-by-side comparison using the actual product specifications and ratings in our store.',
       args: { productIds: contextProducts.slice(0, 2).map((p) => String(p._id)), productNames: [] },
+    };
+  }
+
+  // Follow-up on visual setup analysis (missing items or budget constraint on setup)
+  if (visualContext && (budget || /\b(missing|setup|improve|upgrade|entire|everything|keep)\b/i.test(lower))) {
+    const sugTerms = (visualContext.suggestions || []).map((s) => s.category).join(' ');
+    return {
+      action: 'bundle_builder',
+      reply: budget
+        ? `Recalculated recommendations from your ${visualContext.setupType} analysis within ₹${budget.toLocaleString('en-IN')}.`
+        : `Based on your ${visualContext.setupType}, here are in-stock items addressing what is missing or could be improved.`,
+      args: { anchorQuery: sugTerms || visualContext.setupType, excludeAnchor: false, goal: `${visualContext.setupType} ${sugTerms}`, budget },
     };
   }
 
@@ -381,15 +411,32 @@ async function executeCompare({ args, contextProducts, allProducts }) {
   };
 }
 
-async function executeBundle({ args, message, userId, allProducts }) {
-  const goalText = `${cleanStr(args?.anchorQuery || '', 120)} ${cleanStr(args?.goal || '', 120)} ${message}`.trim();
+async function executeBundle({ args, message, userId, allProducts, visualContext = null }) {
+  const visualTerms = visualContext?.suggestions?.map((s) => `${s.category} ${(s.searchTerms || []).join(' ')}`).join(' ') || '';
+  const goalText = `${cleanStr(args?.anchorQuery || '', 120)} ${cleanStr(args?.goal || '', 120)} ${visualTerms} ${message}`.trim();
   const budget = cleanNum(args?.budget) ?? parseBudgetFromText(message);
   const excludeAnchor = Boolean(args?.excludeAnchor) || /\b(bought|have|new|accessories for|what else)\b/i.test(message);
 
   let desiredTerms = [];
-  for (const entry of COMPLEMENTARY_MAP) {
-    if (entry.match.test(goalText)) {
-      desiredTerms.push(...entry.terms);
+  if (visualContext?.suggestions?.length) {
+    for (const s of visualContext.suggestions) {
+      if (s.category) {
+        const words = s.category.toLowerCase().split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_MODIFIERS.has(w));
+        desiredTerms.push(s.category.toLowerCase(), ...words);
+      }
+      if (Array.isArray(s.searchTerms)) {
+        for (const t of s.searchTerms) {
+          const tl = String(t).toLowerCase();
+          const words = tl.split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_MODIFIERS.has(w));
+          desiredTerms.push(tl, ...words);
+        }
+      }
+    }
+  } else {
+    for (const entry of COMPLEMENTARY_MAP) {
+      if (entry.match.test(goalText)) {
+        desiredTerms.push(...entry.terms);
+      }
     }
   }
   if (desiredTerms.length === 0) {
@@ -574,13 +621,216 @@ export async function confirmCopilotCartItem(productId, qty = 1) {
   };
 }
 
+function sanitizeStringArray(arr, maxItems = 8, maxLen = 60) {
+  if (!Array.isArray(arr)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of arr) {
+    const s = cleanStr(item, maxLen);
+    if (!s) continue;
+    const key = s.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function sanitizeVisualAnalysis(raw) {
+  const setupType = cleanStr(raw?.setupType, 60) || 'Workspace Setup';
+  const detectedObjects = sanitizeStringArray(raw?.detectedObjects, 10, 40);
+  const observations = sanitizeStringArray(raw?.observations, 6, 120);
+  const rawSuggestions = Array.isArray(raw?.suggestions) ? raw.suggestions : [];
+  const suggestions = [];
+  for (const item of rawSuggestions.slice(0, 6)) {
+    const category = cleanStr(item?.category, 50);
+    const reason = cleanStr(item?.reason, 140);
+    if (!category) continue;
+    const searchTerms = sanitizeStringArray(item?.searchTerms, 5, 30);
+    suggestions.push({
+      category,
+      reason: reason || `Recommended addition for your ${setupType}`,
+      searchTerms: searchTerms.length ? searchTerms : [category],
+    });
+  }
+  return { setupType, detectedObjects, observations, suggestions };
+}
+
+export function sanitizeVisualContext(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const cleaned = sanitizeVisualAnalysis(raw);
+  if (!cleaned.detectedObjects.length && !cleaned.suggestions.length && !cleaned.observations.length) return null;
+  return cleaned;
+}
+
+/**
+ * Analyze a user-uploaded workspace/room photo via a vision-capable model and match real MongoDB products.
+ */
+export async function analyzeVisualSetup({ imageBuffer, mimeType, message = '', budget: rawBudget = null, userId = null }) {
+  if (!Buffer.isBuffer(imageBuffer) || imageBuffer.length === 0) {
+    fail(400, 'Please upload a valid image file');
+  }
+
+  const cleanMessage = cleanStr(message, 300);
+  const budget = cleanNum(rawBudget) ?? parseBudgetFromText(cleanMessage);
+  const { categories, allProducts } = await getCatalogSnapshot([], cleanMessage);
+  const catNames = categories.map((c) => c.name).join(', ');
+
+  const systemPrompt = [
+    'You are Shop-Mate AI Vision Setup Analyzer for an Indian e-commerce store.',
+    'Analyze the uploaded workspace, desk, gaming setup, bedroom, or office photo carefully and conservatively.',
+    'ONLY report objects, lighting, or workspace characteristics that are clearly visible in the photo.',
+    'NEVER fabricate exact measurements, dimensions, hidden brands, or problems that cannot be reliably seen.',
+    `Available store categories: ${catNames}.`,
+    'Return ONLY valid JSON matching this schema:',
+    '{',
+    '  "setupType": string, // e.g. "Study Workspace", "Gaming Setup", "Home Office", "Bedroom Setup"',
+    '  "detectedObjects": string[], // Visible items only, e.g. ["Laptop", "Desk", "Chair"]',
+    '  "observations": string[], // Concise visible observations, e.g. ["Limited desk lighting", "Minimal desk accessories"]',
+    '  "suggestions": [',
+    '    {',
+    '      "category": string, // Suggested product type, e.g. "Desk Lamp", "Mechanical Keyboard", "Headphones", "Backpack", "Notebook"',
+    '      "reason": string, // Short explanation grounded in what is visible',
+    '      "searchTerms": string[] // 1-3 simple product keywords for catalog matching',
+    '    }',
+    '  ]',
+    '}',
+  ].join('\n');
+
+  const userPrompt = cleanMessage
+    ? `Analyze this setup photo. User request: ${JSON.stringify(cleanMessage)}`
+    : 'Analyze this setup photo, identify visible items, note improvement opportunities, and suggest helpful product categories.';
+
+  const visionRes = await callVisionAi(systemPrompt, userPrompt, { buffer: imageBuffer, mimeType });
+  const visualAnalysis = sanitizeVisualAnalysis(visionRes.data);
+
+  // Match each suggestion against real in-stock MongoDB products
+  const matchedMap = new Map();
+  for (const sug of visualAnalysis.suggestions) {
+    const phrases = [sug.category, ...(sug.searchTerms || [])].map((t) => String(t || '').toLowerCase().trim()).filter(Boolean);
+    const nounTokens = [...new Set(phrases.flatMap((t) => t.split(/\s+/)).filter((w) => w.length >= 3 && !GENERIC_MODIFIERS.has(w)))];
+    const terms = [...new Set([...phrases, ...nounTokens])];
+    let bestForSug = [];
+    for (const p of allProducts) {
+      const nameL = p.name.toLowerCase();
+      const hay = `${p.name} ${p.category?.name || ''} ${p.description || ''} ${(p.specifications || []).map((s) => `${s.key} ${s.value}`).join(' ')}`.toLowerCase();
+      let score = 0;
+      for (const term of terms) {
+        if (nameL.includes(term)) score += phrases.includes(term) ? 7 : 5;
+        else if (hay.includes(term)) score += phrases.includes(term) ? 4 : 2.5;
+      }
+      if (score >= 4) bestForSug.push({ p, score });
+    }
+    bestForSug.sort((a, b) => b.score - a.score || (b.p.ratingAvg || 0) - (a.p.ratingAvg || 0));
+    for (const { p, score } of bestForSug.slice(0, 2)) {
+      const pid = String(p._id);
+      if (!matchedMap.has(pid)) {
+        matchedMap.set(pid, { product: p, score, reason: sug.reason || `Matches ${sug.category}` });
+      }
+    }
+  }
+
+  let ranked = [...matchedMap.values()].sort((a, b) => b.score - a.score);
+  let products = ranked.map(({ product, reason }) => ({ ...toCard(product), reason }));
+
+  if (products.length === 0) {
+    const rec = await getPersonalizedRecommendations({ userId, limit: 4 });
+    products = (rec.products || []).map((p) => ({
+      ...p,
+      reason: p.reason || `Recommended for your ${visualAnalysis.setupType}`,
+    }));
+  }
+
+  let bundle = null;
+  if (budget !== null) {
+    const selected = [];
+    let totalPrice = 0;
+    const pool = ranked.length ? ranked.map((r) => r.product) : products;
+    for (const p of pool) {
+      if (selected.length >= 4) break;
+      const price = p.finalPrice ?? p.price;
+      if (totalPrice + price <= budget) {
+        selected.push(p);
+        totalPrice += price;
+      }
+    }
+    if (selected.length === 0 && pool.length > 0) {
+      const cheapest = [...pool].sort((a, b) => (a.finalPrice ?? a.price) - (b.finalPrice ?? b.price));
+      for (const p of cheapest) {
+        if (selected.length >= 4) break;
+        const price = p.finalPrice ?? p.price;
+        if (totalPrice + price <= budget) {
+          selected.push(p);
+          totalPrice += price;
+        }
+      }
+    }
+    const remainingBudget = budget - totalPrice;
+    const withinBudget = selected.length > 0 && totalPrice <= budget;
+    const selectedIds = new Set(selected.map((s) => String(s._id)));
+    const alternatives = pool
+      .filter((p) => !selectedIds.has(String(p._id)))
+      .slice(0, 2)
+      .map((p) => ({ _id: p._id, name: p.name, slug: p.slug, finalPrice: p.finalPrice ?? p.price }));
+
+    const reasonById = new Map(products.map((p) => [String(p._id), p.reason]));
+    products = selected.map((p) => ({
+      ...toCard(p),
+      reason: reasonById.get(String(p._id)) || `Fits within ₹${budget.toLocaleString('en-IN')} setup budget`,
+    }));
+
+    bundle = {
+      budget,
+      totalPrice,
+      remainingBudget,
+      withinBudget,
+      items: selected.map((p) => ({
+        _id: p._id,
+        name: p.name,
+        slug: p.slug,
+        finalPrice: p.finalPrice ?? p.price,
+        image: p.images?.[0] || null,
+      })),
+      alternatives,
+    };
+  } else {
+    products = products.slice(0, 6);
+  }
+
+  const detectedText = visualAnalysis.detectedObjects.length
+    ? `I spotted ${visualAnalysis.detectedObjects.join(', ')} in your ${visualAnalysis.setupType}.`
+    : `Here is my analysis of your ${visualAnalysis.setupType}.`;
+  const sugText = visualAnalysis.suggestions.length
+    ? ` Suggested upgrades: ${visualAnalysis.suggestions.slice(0, 3).map((s) => s.category).join(', ')}.`
+    : '';
+  const budgetText = bundle
+    ? (bundle.withinBudget
+      ? ` Selected ${bundle.items.length} in-stock item(s) totaling ₹${bundle.totalPrice.toLocaleString('en-IN')} (₹${bundle.remainingBudget.toLocaleString('en-IN')} remaining).`
+      : ` Could not fit the primary items within ₹${budget.toLocaleString('en-IN')}.`)
+    : '';
+
+  return {
+    action: 'visual_setup_analysis',
+    reply: `${detectedText}${sugText}${budgetText}`.trim(),
+    visualAnalysis,
+    products,
+    bundle,
+    comparison: null,
+    pendingCartAction: null,
+    fallback: false,
+    ai: { provider: visionRes.provider, model: visionRes.model },
+  };
+}
+
 /**
  * Process a conversational user message using LLM action routing + controlled MongoDB execution.
  */
-export async function runCopilotTurn({ message, history = [], contextProductIds = [], userId = null }) {
+export async function runCopilotTurn({ message, history = [], contextProductIds = [], visualContext = null, userId = null }) {
   const cleanMessage = cleanStr(message, 400);
   if (!cleanMessage) fail(400, 'Message is required');
 
+  const safeVisualContext = sanitizeVisualContext(visualContext);
   const { categories, allProducts, compactCatalog } = await getCatalogSnapshot(contextProductIds, cleanMessage);
   const contextSet = new Set((contextProductIds || []).map(String));
   const contextProducts = allProducts.filter((p) => contextSet.has(String(p._id)));
@@ -590,7 +840,7 @@ export async function runCopilotTurn({ message, history = [], contextProductIds 
 
   try {
     const systemPrompt = buildSystemPrompt(categories, compactCatalog);
-    const userPrompt = buildUserPrompt(cleanMessage, history, contextProducts);
+    const userPrompt = buildUserPrompt(cleanMessage, history, contextProducts, safeVisualContext);
     const rawPlan = await callStructuredAi(systemPrompt, userPrompt);
 
     if (!rawPlan || !ALLOWED_ACTIONS.has(rawPlan.action)) {
@@ -607,7 +857,7 @@ export async function runCopilotTurn({ message, history = [], contextProductIds 
     }
   } catch {
     usedFallback = true;
-    plan = fallbackPlan(cleanMessage, history, contextProducts);
+    plan = fallbackPlan(cleanMessage, history, contextProducts, safeVisualContext);
   }
 
   let result = {
@@ -632,7 +882,7 @@ export async function runCopilotTurn({ message, history = [], contextProductIds 
     result.comparison = r.comparison;
     result.reply = plan.reply || r.reply;
   } else if (plan.action === 'bundle_builder') {
-    const r = await executeBundle({ args: plan.args, message: cleanMessage, userId, allProducts });
+    const r = await executeBundle({ args: plan.args, message: cleanMessage, userId, allProducts, visualContext: safeVisualContext });
     result.products = r.products;
     result.bundle = r.bundle;
     result.reply = r.reply || plan.reply;

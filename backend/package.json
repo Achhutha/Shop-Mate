@@ -8,7 +8,8 @@
     "dev": "nodemon server.js",
     "seed": "node scripts/seed.js",
     "seed:admin": "node scripts/seedAdmin.js",
-    "seed:products": "node seedProducts.js"
+    "seed:products": "node seedProducts.js",
+    "seed:catalog": "node scripts/seedCatalog.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

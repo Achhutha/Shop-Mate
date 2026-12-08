@@ -7,6 +7,7 @@ export default function CopilotProductCard({ p, onRequestCart, onViewDetails }) 
   const off = discountPct(p);
   const avail = availableStock(p);
   const badge = p.reason || p.matchTag;
+  const displayPrice = p.finalPrice || (p.discountPrice > 0 && p.discountPrice < p.price ? p.discountPrice : p.price);
 
   return (
     <div className="flex gap-3 rounded-xl border border-slate-200 bg-white p-2.5 shadow-sm transition hover:border-brand-300 dark:border-dark-border dark:bg-dark-card dark:hover:border-violetAccent-500/50">
@@ -42,7 +43,7 @@ export default function CopilotProductCard({ p, onRequestCart, onViewDetails }) 
           </div>
 
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="font-bold text-slate-900 dark:text-white">{money(p.finalPrice)}</span>
+            <span className="font-bold text-slate-900 dark:text-white">{money(displayPrice)}</span>
             {off > 0 && <span className="text-slate-400 line-through">{money(p.price)}</span>}
             {(p.ratingAvg > 0 || p.ratingCount > 0) && (
               <span className="inline-flex items-center gap-0.5 text-amber-500">

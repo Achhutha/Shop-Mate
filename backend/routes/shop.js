@@ -10,7 +10,18 @@ const r = Router();
 const CARD = 'name slug price discountPrice finalPrice images stock reservedStock ratingAvg ratingCount featured sold category createdAt';
 
 r.get('/settings', async (req, res) => res.json({ settings: await getSettings() }));
-r.get('/categories', async (req, res) => res.json({ categories: await Category.find().sort('name') }));
+r.get('/categories', async (req, res) => {
+  const rows = await Category.find().sort('name').lean();
+  const seen = new Set();
+  const categories = [];
+  for (const c of rows) {
+    const key = (c.slug || c.name || '').toLowerCase().trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    categories.push(c);
+  }
+  res.json({ categories });
+});
 
 r.get('/products/home', async (req, res) => {
   const base = { active: true };

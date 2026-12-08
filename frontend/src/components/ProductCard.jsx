@@ -11,6 +11,7 @@ export default function ProductCard({ p, reason, matchTag }) {
   const off = discountPct(p);
   const avail = availableStock(p);
   const badgeText = reason || matchTag || p?.matchTag;
+  const displayPrice = p.finalPrice || (p.discountPrice > 0 && p.discountPrice < p.price ? p.discountPrice : p.price);
   const wish = async () => { if ((await toggleWish(p)) === 'login') nav('/login'); };
   return (
     <div className="card group flex flex-col overflow-hidden transition hover:shadow-lg">
@@ -31,7 +32,7 @@ export default function ProductCard({ p, reason, matchTag }) {
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-baseline gap-x-2">
-              <span className="text-base font-bold sm:text-lg">{money(p.finalPrice)}</span>
+              <span className="text-base font-bold sm:text-lg">{money(displayPrice)}</span>
               {off > 0 && <span className="text-xs text-slate-400 line-through">{money(p.price)}</span>}
             </div>
             <div className={`text-xs ${avail > 0 ? (avail <= 5 ? 'text-orange-600' : 'text-green-600') : 'text-red-600'}`}>{avail > 0 ? (avail <= 5 ? `Only ${avail} left` : 'In stock') : 'Out of stock'}</div>

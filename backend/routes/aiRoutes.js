@@ -1,11 +1,23 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import multer from 'multer';
 import { body, query } from 'express-validator';
 import { optionalProtect } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { aiSearchProducts, getAiRecommendations, copilotChat, confirmCopilotCart } from '../controllers/aiController.js';
+import { aiSearchProducts, getAiRecommendations, copilotChat, copilotAnalyzeSetup, confirmCopilotCart } from '../controllers/aiController.js';
 
 const router = Router();
+
+const visualUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (req, file, cb) => {
+    if (/^image\/(jpeg|png|webp)$/.test(file.mimetype)) return cb(null, true);
+    const err = new Error('Only JPG, PNG, or WEBP images (max 5 MB) are allowed');
+    err.status = 400;
+    return cb(err);
+  },
+});
 
 const aiSearchLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -59,9 +71,18 @@ router.post(
       .isLength({ min: 1, max: 400 }).withMessage('Message must be between 1 and 400 characters'),
     body('history').optional().isArray({ max: 12 }).withMessage('Invalid conversation history'),
     body('contextProductIds').optional().isArray({ max: 20 }).withMessage('Invalid product context'),
+    body('visualContext').optional({ nullable: true }).isObject().withMessage('Invalid visual context'),
   ],
   validate,
   copilotChat,
+);
+
+router.post(
+  '/copilot/analyze-setup',
+  copilotLimiter,
+  optionalProtect,
+  visualUpload.single('image'),
+  copilotAnalyzeSetup,
 );
 
 router.post(

@@ -69,10 +69,42 @@ function parseJsonResponse(text) {
   }
 }
 
-async function callGemini(systemInstruction, userPrompt, timeoutMs) {
-  const model = process.env.AI_MODEL?.trim() || 'gemini-2.5-flash';
+const DEFAULT_GEMINI_VISION_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_VISION_FALLBACKS = ['gemini-flash-lite-latest', 'gemini-3.6-flash', 'gemini-flash-latest'];
+const DEFAULT_GROQ_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
+
+export function resolveVisionModel(provider, configuredModel) {
+  const override = process.env.AI_VISION_MODEL?.trim();
+  if (override) return override;
+
+  const model = (configuredModel || '').trim();
+  if (provider === 'gemini') {
+    if (model && /^gemini-(?:1\.5|2\.|3\.|4-|flash)/i.test(model) && !/embedding|imagen|tts|transcribe/i.test(model)) {
+      return model;
+    }
+    return DEFAULT_GEMINI_VISION_MODEL;
+  }
+
+  if (model && /vision|llava|llama-4-(?:scout|maverick)/i.test(model)) {
+    return model;
+  }
+  return DEFAULT_GROQ_VISION_MODEL;
+}
+
+async function callGemini(systemInstruction, userPrompt, timeoutMs, { model: modelOverride, image } = {}) {
+  const model = modelOverride || process.env.AI_MODEL?.trim() || 'gemini-2.5-flash';
   const apiKey = process.env.GEMINI_API_KEY.trim();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const parts = [{ text: userPrompt }];
+  if (image?.buffer && image?.mimeType) {
+    parts.push({
+      inlineData: {
+        mimeType: image.mimeType,
+        data: image.buffer.toString('base64'),
+      },
+    });
+  }
 
   const res = await fetch(url, {
     method: 'POST',
@@ -80,7 +112,7 @@ async function callGemini(systemInstruction, userPrompt, timeoutMs) {
     signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
-      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+      contents: [{ role: 'user', parts }],
       generationConfig: {
         temperature: 0.1,
         responseMimeType: 'application/json',
@@ -92,6 +124,7 @@ async function callGemini(systemInstruction, userPrompt, timeoutMs) {
     const detail = await res.text().catch(() => '');
     const err = new Error(`Gemini API error (${res.status}): ${detail.slice(0, 200) || res.statusText}`);
     err.status = res.status === 429 ? 429 : 502;
+    err.httpStatus = res.status;
     throw err;
   }
 
@@ -105,9 +138,16 @@ async function callGemini(systemInstruction, userPrompt, timeoutMs) {
   return parseJsonResponse(text);
 }
 
-async function callGroq(systemInstruction, userPrompt, timeoutMs) {
-  const model = process.env.AI_MODEL?.trim() || 'llama-3.3-70b-versatile';
+async function callGroq(systemInstruction, userPrompt, timeoutMs, { model: modelOverride, image } = {}) {
+  const model = modelOverride || process.env.AI_MODEL?.trim() || 'llama-3.3-70b-versatile';
   const apiKey = process.env.GROQ_API_KEY.trim();
+
+  const userContent = image?.buffer && image?.mimeType
+    ? [
+        { type: 'text', text: userPrompt },
+        { type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.buffer.toString('base64')}` } },
+      ]
+    : userPrompt;
 
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
@@ -122,7 +162,7 @@ async function callGroq(systemInstruction, userPrompt, timeoutMs) {
       response_format: { type: 'json_object' },
       messages: [
         { role: 'system', content: systemInstruction || 'You return strict JSON responses.' },
-        { role: 'user', content: userPrompt },
+        { role: 'user', content: userContent },
       ],
     }),
   });
@@ -165,13 +205,49 @@ export async function callStructuredAi(systemInstruction, userPrompt, { timeoutM
   }
 }
 
+/**
+ * Call a vision-capable model through the configured AI provider and return parsed JSON.
+ */
+export async function callVisionAi(systemInstruction, userPrompt, image, { timeoutMs: customTimeout } = {}) {
+  const provider = resolveProvider();
+  const timeoutMs = Math.max(4000, Math.min(35000, Number(customTimeout || process.env.AI_VISION_TIMEOUT_MS || 12000)));
+  const visionModel = resolveVisionModel(provider, process.env.AI_MODEL);
+
+  try {
+    if (provider === 'gemini') {
+      const candidates = [...new Set([visionModel, ...GEMINI_VISION_FALLBACKS])];
+      let lastErr;
+      for (const candidate of candidates) {
+        try {
+          const data = await callGemini(systemInstruction, userPrompt, timeoutMs, { model: candidate, image });
+          return { data, provider, model: candidate };
+        } catch (err) {
+          lastErr = err;
+          const retryable = err.name === 'TimeoutError' || err.name === 'AbortError' || [400, 404, 502, 503].includes(err.httpStatus);
+          if (!retryable) throw err;
+        }
+      }
+      throw lastErr;
+    }
+    const data = await callGroq(systemInstruction, userPrompt, timeoutMs, { model: visionModel, image });
+    return { data, provider, model: visionModel };
+  } catch (err) {
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+      const timeoutErr = new Error('Visual setup analysis timed out. Please try again.');
+      timeoutErr.status = 504;
+      throw timeoutErr;
+    }
+    throw err;
+  }
+}
+
 export function getActiveAiInfo() {
   try {
     const provider = resolveProvider();
     const model = process.env.AI_MODEL?.trim() || (provider === 'gemini' ? 'gemini-2.5-flash' : 'llama-3.3-70b-versatile');
-    return { provider, model };
+    return { provider, model, visionModel: resolveVisionModel(provider, model) };
   } catch {
-    return { provider: 'fallback', model: 'deterministic-rules' };
+    return { provider: 'fallback', model: 'deterministic-rules', visionModel: null };
   }
 }
 

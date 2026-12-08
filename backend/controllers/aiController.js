@@ -1,6 +1,15 @@
 import { runIntentSearch } from '../services/ai/intentSearch.js';
 import { getPersonalizedRecommendations } from '../services/ai/recommendations.js';
-import { runCopilotTurn, confirmCopilotCartItem } from '../services/ai/copilotService.js';
+import { runCopilotTurn, confirmCopilotCartItem, analyzeVisualSetup } from '../services/ai/copilotService.js';
+import { fail } from '../utils/index.js';
+
+function detectImageMime(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'image/png';
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return 'image/webp';
+  return null;
+}
 
 export async function aiSearchProducts(req, res) {
   const { query, page = 1, limit = 12 } = req.body;
@@ -18,11 +27,32 @@ export async function getAiRecommendations(req, res) {
 }
 
 export async function copilotChat(req, res) {
-  const { message, history = [], contextProductIds = [] } = req.body;
+  const { message, history = [], contextProductIds = [], visualContext = null } = req.body;
   const result = await runCopilotTurn({
     message,
     history,
     contextProductIds,
+    visualContext,
+    userId: req.user?._id || null,
+  });
+  res.json(result);
+}
+
+export async function copilotAnalyzeSetup(req, res) {
+  if (!req.file) fail(400, 'Please upload a workspace photo (JPG, PNG, or WEBP)');
+  const detectedMime = detectImageMime(req.file.buffer);
+  if (!detectedMime) {
+    fail(400, 'Invalid or corrupted image file. Only genuine JPG, PNG, or WEBP images are supported.');
+  }
+
+  const message = typeof req.body?.message === 'string' ? req.body.message.slice(0, 300) : '';
+  const budget = req.body?.budget !== undefined && req.body?.budget !== '' ? Number(req.body.budget) : null;
+
+  const result = await analyzeVisualSetup({
+    imageBuffer: req.file.buffer,
+    mimeType: detectedMime,
+    message,
+    budget: Number.isFinite(budget) && budget > 0 ? budget : null,
     userId: req.user?._id || null,
   });
   res.json(result);
