@@ -69,7 +69,7 @@ function parseJsonResponse(text) {
   }
 }
 
-async function callGemini(prompt, timeoutMs) {
+async function callGemini(systemInstruction, userPrompt, timeoutMs) {
   const model = process.env.AI_MODEL?.trim() || 'gemini-2.5-flash';
   const apiKey = process.env.GEMINI_API_KEY.trim();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -79,7 +79,8 @@ async function callGemini(prompt, timeoutMs) {
     headers: { 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
+      contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
       generationConfig: {
         temperature: 0.1,
         responseMimeType: 'application/json',
@@ -104,7 +105,7 @@ async function callGemini(prompt, timeoutMs) {
   return parseJsonResponse(text);
 }
 
-async function callGroq(prompt, timeoutMs) {
+async function callGroq(systemInstruction, userPrompt, timeoutMs) {
   const model = process.env.AI_MODEL?.trim() || 'llama-3.3-70b-versatile';
   const apiKey = process.env.GROQ_API_KEY.trim();
 
@@ -120,8 +121,8 @@ async function callGroq(prompt, timeoutMs) {
       temperature: 0.1,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: 'You extract structured e-commerce search intent as strict JSON.' },
-        { role: 'user', content: prompt },
+        { role: 'system', content: systemInstruction || 'You return strict JSON responses.' },
+        { role: 'user', content: userPrompt },
       ],
     }),
   });
@@ -144,21 +145,43 @@ async function callGroq(prompt, timeoutMs) {
 }
 
 /**
- * Extract structured search intent from a natural-language query using the configured LLM provider.
+ * Call the configured LLM provider (Gemini or Groq) and return parsed structured JSON.
  */
-export async function extractSearchIntent(query, categories = []) {
+export async function callStructuredAi(systemInstruction, userPrompt, { timeoutMs: customTimeout } = {}) {
   const provider = resolveProvider();
-  const timeoutMs = Math.max(2000, Math.min(30000, Number(process.env.AI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS));
-  const prompt = buildPrompt(query, categories);
+  const timeoutMs = Math.max(2000, Math.min(30000, Number(customTimeout || process.env.AI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS));
 
   try {
-    return provider === 'gemini' ? await callGemini(prompt, timeoutMs) : await callGroq(prompt, timeoutMs);
+    return provider === 'gemini'
+      ? await callGemini(systemInstruction, userPrompt, timeoutMs)
+      : await callGroq(systemInstruction, userPrompt, timeoutMs);
   } catch (err) {
     if (err.name === 'TimeoutError' || err.name === 'AbortError') {
-      const timeoutErr = new Error('AI search timed out. Please try again.');
+      const timeoutErr = new Error('AI request timed out. Please try again.');
       timeoutErr.status = 504;
       throw timeoutErr;
     }
     throw err;
   }
+}
+
+export function getActiveAiInfo() {
+  try {
+    const provider = resolveProvider();
+    const model = process.env.AI_MODEL?.trim() || (provider === 'gemini' ? 'gemini-2.5-flash' : 'llama-3.3-70b-versatile');
+    return { provider, model };
+  } catch {
+    return { provider: 'fallback', model: 'deterministic-rules' };
+  }
+}
+
+/**
+ * Extract structured search intent from a natural-language query using the configured LLM provider.
+ */
+export async function extractSearchIntent(query, categories = []) {
+  const prompt = buildPrompt(query, categories);
+  return callStructuredAi(
+    'You extract structured e-commerce search intent as strict JSON.',
+    prompt,
+  );
 }

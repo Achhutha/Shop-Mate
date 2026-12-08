@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { body, query } from 'express-validator';
 import { optionalProtect } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { aiSearchProducts, getAiRecommendations } from '../controllers/aiController.js';
+import { aiSearchProducts, getAiRecommendations, copilotChat, confirmCopilotCart } from '../controllers/aiController.js';
 
 const router = Router();
 
@@ -38,6 +38,41 @@ router.get(
   ],
   validate,
   getAiRecommendations,
+);
+
+const copilotLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many AI Copilot requests. Please wait a moment and try again.' },
+});
+
+router.post(
+  '/copilot',
+  copilotLimiter,
+  optionalProtect,
+  [
+    body('message')
+      .isString().withMessage('Message must be a string')
+      .trim()
+      .isLength({ min: 1, max: 400 }).withMessage('Message must be between 1 and 400 characters'),
+    body('history').optional().isArray({ max: 12 }).withMessage('Invalid conversation history'),
+    body('contextProductIds').optional().isArray({ max: 20 }).withMessage('Invalid product context'),
+  ],
+  validate,
+  copilotChat,
+);
+
+router.post(
+  '/copilot/cart-confirm',
+  optionalProtect,
+  [
+    body('productId').isMongoId().withMessage('Valid productId is required'),
+    body('qty').optional().isInt({ min: 1, max: 10 }).withMessage('Quantity must be between 1 and 10'),
+  ],
+  validate,
+  confirmCopilotCart,
 );
 
 export default router;

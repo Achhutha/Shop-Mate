@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import AICopilot from '../components/AICopilot';
 import useFetch from '../hooks/useFetch';
 
 export default function MainLayout() {
@@ -10,6 +11,7 @@ export default function MainLayout() {
       <Navbar promo={data?.settings?.promoText} />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6"><Outlet /></main>
       <Footer s={data?.settings} />
+      <AICopilot />
     </div>
   );
 }

@@ -372,7 +372,7 @@ export async function runIntentSearch(rawQuery, { page = 1, limit = 12 } = {}, e
     try {
       rawIntent = await extractor(query, categories);
     } catch (err) {
-      if (err?.status === 503) {
+      if ([429, 502, 503, 504].includes(err?.status)) {
         rawIntent = parseFallbackIntent(query, categories);
       } else {
         throw err;
