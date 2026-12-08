@@ -49,8 +49,28 @@ export default function ProductDetails() {
   useEffect(() => () => clearTimeout(timerRef.current), []);
 
   useEffect(() => {
-    if (user?._id && p?._id) {
-      recordProductView(p._id).catch(() => {});
+    if (!p?._id) return;
+    if (user?._id) recordProductView(p._id).catch(() => {});
+    try {
+      const prev = JSON.parse(localStorage.getItem('recentlyViewed') || '[]');
+      const slim = {
+        _id: p._id,
+        name: p.name,
+        slug: p.slug,
+        price: p.price,
+        discountPrice: p.discountPrice,
+        finalPrice: p.finalPrice,
+        images: p.images?.slice(0, 1) || [],
+        stock: p.stock,
+        reservedStock: p.reservedStock || 0,
+        ratingAvg: p.ratingAvg || 0,
+        ratingCount: p.ratingCount || 0,
+        category: p.category ? { name: p.category.name, slug: p.category.slug } : undefined,
+      };
+      const next = [slim, ...prev.filter((x) => x?._id !== p._id)].slice(0, 8);
+      localStorage.setItem('recentlyViewed', JSON.stringify(next));
+    } catch {
+      /* ignore storage errors */
     }
   }, [user?._id, p?._id]);
 

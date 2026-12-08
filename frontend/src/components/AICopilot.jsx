@@ -24,6 +24,10 @@ const WELCOME_MSG = {
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
+export function openAICopilot(prompt = '') {
+  window.dispatchEvent(new CustomEvent('shopmate:open-copilot', { detail: { prompt } }));
+}
+
 export default function AICopilot() {
   const { addToCart } = useShop();
   const [open, setOpen] = useState(false);
@@ -49,6 +53,8 @@ export default function AICopilot() {
       objectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
+
+  const sendMessageRef = useRef(null);
 
   const clearPendingImage = (revoke = true) => {
     if (selectedImage?.previewUrl && revoke) {
@@ -196,6 +202,19 @@ export default function AICopilot() {
       setBusy(false);
     }
   };
+  sendMessageRef.current = sendMessage;
+
+  useEffect(() => {
+    const onOpen = (e) => {
+      setOpen(true);
+      const p = e?.detail?.prompt;
+      if (p) {
+        setTimeout(() => sendMessageRef.current?.(p), 120);
+      }
+    };
+    window.addEventListener('shopmate:open-copilot', onOpen);
+    return () => window.removeEventListener('shopmate:open-copilot', onOpen);
+  }, []);
 
   const handleRequestCart = (product) => {
     const avail = availableStock(product);
