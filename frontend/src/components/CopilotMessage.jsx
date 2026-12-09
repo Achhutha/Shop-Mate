@@ -10,58 +10,58 @@ function ComparisonTable({ comparison }) {
   const { products, specKeys = [] } = comparison;
 
   return (
-    <div className="mt-2 overflow-x-auto rounded-xl border border-slate-200 bg-white text-xs dark:border-dark-border dark:bg-dark-card">
-      <div className="flex items-center gap-1.5 border-b border-slate-200 px-3 py-2 font-semibold text-slate-800 dark:border-dark-border dark:text-slate-100">
-        <FaBalanceScale className="text-brand-600 dark:text-violetAccent-500" />
+    <div className="holo-pod-clip-sm mt-2 overflow-x-auto border border-cyan-400/25 bg-[#0b0e1f]/90 text-xs">
+      <div className="flex items-center gap-1.5 border-b border-cyan-400/20 px-3 py-2 font-semibold text-cyan-200">
+        <FaBalanceScale className="text-cyan-300" />
         <span>Product Comparison</span>
       </div>
       <table className="w-full min-w-[300px] border-collapse text-left">
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50 dark:border-dark-border dark:bg-dark-surface">
-            <th className="p-2 font-medium text-slate-500 dark:text-slate-400">Feature</th>
+          <tr className="border-b border-cyan-400/20 bg-slate-900/80">
+            <th className="p-2 font-medium text-violet-300">Feature</th>
             {products.map((p) => (
-              <th key={p._id} className="p-2 font-semibold text-slate-800 dark:text-slate-100">
+              <th key={p._id} className="p-2 font-semibold text-cyan-100">
                 <span className="line-clamp-2">{p.name}</span>
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+        <tbody className="divide-y divide-cyan-400/10">
           <tr>
-            <td className="p-2 font-medium text-slate-500 dark:text-slate-400">Price</td>
+            <td className="p-2 font-medium text-violet-300">Price</td>
             {products.map((p) => (
-              <td key={p._id} className="p-2 font-bold text-brand-600 dark:text-violet-400">
+              <td key={p._id} className="p-2 font-bold text-amber-200">
                 {money(p.finalPrice)}
               </td>
             ))}
           </tr>
           <tr>
-            <td className="p-2 font-medium text-slate-500 dark:text-slate-400">Brand</td>
+            <td className="p-2 font-medium text-violet-300">Brand</td>
             {products.map((p) => (
-              <td key={p._id} className="p-2 text-slate-700 dark:text-slate-200">{p.brand || '—'}</td>
+              <td key={p._id} className="p-2 text-cyan-100">{p.brand || '—'}</td>
             ))}
           </tr>
           <tr>
-            <td className="p-2 font-medium text-slate-500 dark:text-slate-400">Rating</td>
+            <td className="p-2 font-medium text-violet-300">Rating</td>
             {products.map((p) => (
-              <td key={p._id} className="p-2 text-slate-700 dark:text-slate-200">
+              <td key={p._id} className="p-2 text-amber-200">
                 {p.ratingAvg > 0 ? `${Number(p.ratingAvg).toFixed(1)} ★ (${p.ratingCount})` : 'No ratings yet'}
               </td>
             ))}
           </tr>
           <tr>
-            <td className="p-2 font-medium text-slate-500 dark:text-slate-400">Availability</td>
+            <td className="p-2 font-medium text-violet-300">Availability</td>
             {products.map((p) => (
-              <td key={p._id} className="p-2 text-emerald-600 dark:text-emerald-400">
+              <td key={p._id} className="p-2 text-emerald-300">
                 {p.availableStock > 0 ? `${p.availableStock} in stock` : 'Out of stock'}
               </td>
             ))}
           </tr>
           {specKeys.map((key) => (
             <tr key={key}>
-              <td className="p-2 font-medium text-slate-500 dark:text-slate-400">{key}</td>
+              <td className="p-2 font-medium text-violet-300">{key}</td>
               {products.map((p) => (
-                <td key={p._id} className="p-2 text-slate-700 dark:text-slate-300">
+                <td key={p._id} className="p-2 text-violet-200">
                   {p.specs?.[key] || '—'}
                 </td>
               ))}
@@ -78,23 +78,23 @@ function BundleSummary({ bundle }) {
   const { budget, totalPrice, remainingBudget, withinBudget, alternatives = [] } = bundle;
 
   return (
-    <div className="mt-2 rounded-xl border border-brand-200 bg-brand-50/70 p-3 text-xs dark:border-violetAccent-600/30 dark:bg-violetAccent-600/10">
-      <div className="flex items-center gap-1.5 font-semibold text-brand-700 dark:text-violet-300">
-        <FaLayerGroup />
+    <div className="holo-pod-clip-sm mt-2 border border-violet-400/35 bg-violet-950/40 p-3 text-xs">
+      <div className="flex items-center gap-1.5 font-semibold text-violet-200">
+        <FaLayerGroup className="text-cyan-300" />
         <span>Bundle Summary</span>
       </div>
-      <div className="mt-2 space-y-1 text-slate-700 dark:text-slate-200">
+      <div className="mt-2 space-y-1 text-cyan-100">
         <div className="flex justify-between">
           <span>Bundle Total ({bundle.items?.length || 0} items)</span>
-          <span className="font-bold">{money(totalPrice)}</span>
+          <span className="font-bold text-amber-200">{money(totalPrice)}</span>
         </div>
         {budget !== null && (
           <>
             <div className="flex justify-between">
               <span>Target Budget</span>
-              <span>{money(budget)}</span>
+              <span className="text-violet-200">{money(budget)}</span>
             </div>
-            <div className={`flex justify-between font-semibold ${withinBudget ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+            <div className={`flex justify-between font-semibold ${withinBudget ? 'text-emerald-300' : 'text-amber-300'}`}>
               <span>{withinBudget ? 'Remaining Budget' : 'Budget Status'}</span>
               <span>{withinBudget ? money(remainingBudget) : 'Exceeded — alternatives shown'}</span>
             </div>
@@ -102,8 +102,8 @@ function BundleSummary({ bundle }) {
         )}
       </div>
       {alternatives.length > 0 && (
-        <div className="mt-2 border-t border-brand-200/70 pt-2 text-[11px] text-slate-600 dark:border-white/10 dark:text-slate-300">
-          <span className="font-semibold">Other options in catalog: </span>
+        <div className="mt-2 border-t border-cyan-400/20 pt-2 text-[11px] text-violet-200">
+          <span className="font-semibold text-cyan-200">Other options in catalog: </span>
           {alternatives.map((a) => `${a.name} (${money(a.finalPrice)})`).join(' · ')}
         </div>
       )}
@@ -127,48 +127,48 @@ function CartConfirmationBox({ action, status, onConfirm, onCancel }) {
   };
 
   return (
-    <div className="mt-2 rounded-xl border border-amber-300 bg-amber-50/80 p-3 text-xs dark:border-amber-500/30 dark:bg-amber-500/10">
-      <div className="font-semibold text-slate-900 dark:text-slate-100">Confirm Add to Cart</div>
+    <div className="holo-pod-clip-sm mt-2 border border-amber-400/40 bg-amber-950/30 p-3 text-xs">
+      <div className="font-semibold text-amber-200">Confirm Add to Cart</div>
       <div className="mt-2 flex items-center gap-2.5">
         <img
           src={imgUrl(action.product?.images?.[0])}
           onError={onImgError}
           alt={action.product?.name}
-          className="h-12 w-12 shrink-0 rounded-lg bg-white object-contain p-1 dark:bg-dark-bg"
+          className="h-12 w-12 shrink-0 rounded-lg border border-cyan-400/25 bg-slate-950/80 object-contain p-1"
         />
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 font-semibold text-slate-800 dark:text-slate-100">{action.product?.name}</div>
-          <div className="mt-0.5 text-slate-600 dark:text-slate-300">
-            Unit: {money(unitPrice)} · Total: <span className="font-bold text-slate-900 dark:text-white">{money(unitPrice * qty)}</span>
+          <div className="line-clamp-2 font-semibold text-cyan-100">{action.product?.name}</div>
+          <div className="mt-0.5 text-violet-200">
+            Unit: {money(unitPrice)} · Total: <span className="font-bold text-amber-200">{money(unitPrice * qty)}</span>
           </div>
         </div>
       </div>
 
       {status === 'confirmed' ? (
-        <div className="mt-2.5 flex items-center gap-1.5 font-semibold text-emerald-600 dark:text-emerald-400">
+        <div className="mt-2.5 flex items-center gap-1.5 font-semibold text-emerald-300">
           <FaCheckCircle />
           <span>Added {qty} × {action.product?.name} to cart.</span>
         </div>
       ) : status === 'cancelled' ? (
-        <div className="mt-2.5 flex items-center gap-1.5 font-medium text-slate-500 dark:text-slate-400">
+        <div className="mt-2.5 flex items-center gap-1.5 font-medium text-pink-300">
           <FaTimesCircle />
           <span>Cancelled adding to cart.</span>
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center rounded-lg border border-slate-300 bg-white dark:border-dark-border dark:bg-dark-card">
+          <div className="flex items-center rounded-lg border border-cyan-400/30 bg-slate-950/80">
             <button
               type="button"
               onClick={() => setQty((q) => Math.max(1, q - 1))}
-              className="px-2.5 py-1 font-bold text-slate-700 dark:text-slate-200"
+              className="px-2.5 py-1 font-bold text-cyan-200"
             >
               −
             </button>
-            <span className="w-7 text-center font-semibold text-slate-900 dark:text-white">{qty}</span>
+            <span className="w-7 text-center font-semibold text-amber-200">{qty}</span>
             <button
               type="button"
               onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
-              className="px-2.5 py-1 font-bold text-slate-700 dark:text-slate-200"
+              className="px-2.5 py-1 font-bold text-cyan-200"
             >
               +
             </button>
@@ -178,7 +178,7 @@ function CartConfirmationBox({ action, status, onConfirm, onCancel }) {
               type="button"
               onClick={onCancel}
               disabled={busy}
-              className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-dark-border dark:bg-dark-card dark:text-slate-200"
+              className="rounded-lg border border-cyan-400/25 bg-slate-900/80 px-2.5 py-1.5 font-medium text-violet-200 hover:border-cyan-400/50 disabled:opacity-50"
             >
               Cancel
             </button>
@@ -186,7 +186,7 @@ function CartConfirmationBox({ action, status, onConfirm, onCancel }) {
               type="button"
               onClick={handleConfirm}
               disabled={busy}
-              className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-50 dark:bg-violetAccent-600 dark:hover:bg-violetAccent-500"
+              className="btn-primary !px-3 !py-1.5 !text-xs"
             >
               <FaShoppingCart className="text-[10px]" />
               <span>{busy ? 'Adding…' : 'Confirm'}</span>
@@ -275,10 +275,10 @@ export default function CopilotMessage({ msg, onRequestCart, onConfirmCart, onCa
       className={`flex gap-2.5 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
     >
       <div
-        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs ${
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs ${
           isUser
-            ? 'bg-brand-600 text-white dark:bg-violetAccent-600'
-            : 'bg-slate-200 text-brand-700 dark:bg-dark-card dark:text-violet-400'
+            ? 'border-cyan-400/50 bg-gradient-to-br from-violet-600 to-cyan-600 text-cyan-100'
+            : 'border-cyan-400/30 bg-slate-900 text-cyan-300'
         }`}
       >
         {isUser ? <FaUser /> : <FaRobot />}
@@ -286,7 +286,7 @@ export default function CopilotMessage({ msg, onRequestCart, onConfirmCart, onCa
 
       <div className={`min-w-0 max-w-[85%] space-y-2 ${isUser ? 'items-end text-right' : 'items-start'}`}>
         {msg.imagePreview && (
-          <div className={`overflow-hidden rounded-xl border border-slate-200 bg-white p-1 dark:border-dark-border dark:bg-dark-card ${isUser ? 'ml-auto w-44' : 'w-44'}`}>
+          <div className={`overflow-hidden rounded-xl border border-cyan-400/30 bg-slate-900 p-1 ${isUser ? 'ml-auto w-44' : 'w-44'}`}>
             <img src={msg.imagePreview} alt="Uploaded setup" className="h-28 w-full rounded-lg object-cover" />
           </div>
         )}
@@ -294,10 +294,10 @@ export default function CopilotMessage({ msg, onRequestCart, onConfirmCart, onCa
         <div
           className={`inline-block rounded-2xl px-3.5 py-2 text-left text-xs leading-relaxed sm:text-sm ${
             isUser
-              ? 'rounded-tr-sm bg-brand-600 text-white dark:bg-violetAccent-600'
+              ? 'rounded-tr-sm border border-cyan-400/40 bg-gradient-to-r from-violet-700/90 to-cyan-700/90 text-cyan-100'
               : msg.error
-                ? 'rounded-tl-sm border border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'
-                : 'rounded-tl-sm border border-slate-200 bg-slate-100 text-slate-800 dark:border-dark-border dark:bg-dark-card dark:text-slate-100'
+                ? 'rounded-tl-sm border border-pink-400/40 bg-pink-950/40 text-pink-200'
+                : 'rounded-tl-sm border border-cyan-400/25 bg-slate-900/85 text-violet-100'
           }`}
         >
           {msg.content}

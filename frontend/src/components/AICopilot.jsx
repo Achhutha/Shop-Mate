@@ -276,7 +276,7 @@ export default function AICopilot() {
             whileTap={{ scale: 0.96 }}
             onClick={() => setOpen(true)}
             aria-label="Open AI Shopping Copilot"
-            className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-brand-600 px-4 py-3 text-sm font-semibold text-white shadow-xl shadow-brand-600/30 transition hover:bg-brand-700 dark:bg-violetAccent-600 dark:shadow-violetAccent-600/30 dark:hover:bg-violetAccent-500"
+            className="holo-pod-clip-sm fixed bottom-5 right-5 z-40 flex items-center gap-2 border border-cyan-400/50 bg-gradient-to-r from-violet-700/95 via-indigo-700/95 to-cyan-600/95 px-4 py-3 text-sm font-semibold text-cyan-100 shadow-[0_0_24px_rgba(34,211,238,0.4)] transition hover:border-cyan-300/80 hover:shadow-[0_0_32px_rgba(139,92,246,0.55)]"
           >
             <FaMagic className="text-sm" />
             <span className="hidden sm:inline">AI Copilot</span>
@@ -314,27 +314,27 @@ export default function AICopilot() {
                 if (file) handleImageFile(file);
               }}
               aria-label="Shop-Mate AI Shopping Copilot"
-              className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-dark-border dark:bg-dark-surface sm:w-[440px]"
+              className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-cyan-400/30 bg-[#090b1a]/95 text-cyan-100 shadow-[0_0_40px_rgba(34,211,238,0.18)] backdrop-blur-xl sm:w-[440px]"
             >
               {dragging && (
-                <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-brand-600/15 p-6 text-center backdrop-blur-[2px] dark:bg-violetAccent-600/20">
-                  <div className="rounded-2xl border-2 border-dashed border-brand-600 bg-white/95 px-6 py-5 shadow-lg dark:border-violetAccent-500 dark:bg-dark-card">
-                    <FaCamera className="mx-auto text-2xl text-brand-600 dark:text-violet-400" />
-                    <p className="mt-2 text-sm font-bold text-slate-900 dark:text-white">Drop setup photo to analyze</p>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">JPG, PNG or WEBP up to 5 MB</p>
+                <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-cyan-950/40 p-6 text-center backdrop-blur-sm">
+                  <div className="holo-pod-clip-sm border-2 border-dashed border-cyan-400/70 bg-[#0b0e1f]/95 px-6 py-5 shadow-[0_0_24px_rgba(34,211,238,0.25)]">
+                    <FaCamera className="mx-auto text-2xl text-cyan-300" />
+                    <p className="mt-2 text-sm font-bold text-cyan-200">Drop setup photo to analyze</p>
+                    <p className="mt-0.5 text-xs text-violet-200">JPG, PNG or WEBP up to 5 MB</p>
                   </div>
                 </div>
               )}
 
               {/* Header */}
-              <div className="flex items-center justify-between border-b border-slate-200 bg-brand-600 px-4 py-3 text-white dark:border-dark-border dark:bg-dark-card">
+              <div className="flex items-center justify-between border-b border-cyan-400/25 bg-gradient-to-r from-violet-900/70 via-indigo-900/70 to-cyan-900/60 px-4 py-3 text-cyan-100">
                 <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-cyan-400/40 bg-slate-950/60 text-cyan-300">
                     <FaRobot />
                   </div>
                   <div>
-                    <h2 className="text-sm font-bold leading-tight">Shop-Mate AI Copilot</h2>
-                    <p className="text-[11px] text-white/80">Shopping, bundles &amp; visual setup assistant</p>
+                    <h2 className="text-sm font-bold leading-tight text-cyan-200">Shop-Mate AI Copilot</h2>
+                    <p className="text-[11px] text-violet-200">Shopping, bundles &amp; visual setup assistant</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -343,7 +343,7 @@ export default function AICopilot() {
                     onClick={clearChat}
                     title="Clear conversation"
                     aria-label="Clear conversation"
-                    className="rounded-lg p-2 text-white/80 transition hover:bg-white/15 hover:text-white"
+                    className="rounded-lg p-2 text-violet-200 transition hover:bg-cyan-500/15 hover:text-cyan-200"
                   >
                     <FaTrashAlt className="text-xs" />
                   </button>
@@ -352,7 +352,7 @@ export default function AICopilot() {
                     onClick={() => setOpen(false)}
                     title="Close Copilot"
                     aria-label="Close Copilot"
-                    className="rounded-lg p-2 text-white/80 transition hover:bg-white/15 hover:text-white"
+                    className="rounded-lg p-2 text-violet-200 transition hover:bg-cyan-500/15 hover:text-cyan-200"
                   >
                     <FaTimes />
                   </button>
@@ -376,7 +376,7 @@ export default function AICopilot() {
 
                 {showStarters && (
                   <div className="space-y-2 pt-1">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-cyan-300/80">
                       Try asking or upload a setup photo
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -385,7 +385,7 @@ export default function AICopilot() {
                           key={starter}
                           type="button"
                           onClick={() => sendMessage(starter)}
-                          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700 dark:border-dark-border dark:bg-dark-card dark:text-slate-200 dark:hover:border-violetAccent-500 dark:hover:bg-violetAccent-600/15"
+                          className="holo-pod-clip-sm border border-cyan-400/25 bg-slate-900/75 px-3 py-1.5 text-left text-xs font-medium text-violet-200 transition hover:border-cyan-400/60 hover:bg-cyan-500/10 hover:text-cyan-200"
                         >
                           {starter}
                         </button>
@@ -395,15 +395,15 @@ export default function AICopilot() {
                 )}
 
                 {busy && (
-                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-200 text-brand-700 dark:bg-dark-card dark:text-violet-400">
+                  <div className="flex items-center gap-2 text-xs text-cyan-200">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full border border-cyan-400/35 bg-slate-900 text-cyan-300">
                       <FaRobot />
                     </div>
-                    <div className="flex items-center gap-1 rounded-2xl border border-slate-200 bg-slate-100 px-3 py-2 dark:border-dark-border dark:bg-dark-card">
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-600 [animation-delay:-0.3s] dark:bg-violetAccent-500" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-600 [animation-delay:-0.15s] dark:bg-violetAccent-500" />
-                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-brand-600 dark:bg-violetAccent-500" />
-                      <span className="ml-1.5">
+                    <div className="flex items-center gap-1 rounded-2xl border border-cyan-400/25 bg-slate-900/80 px-3 py-2">
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-cyan-400 [animation-delay:-0.3s]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-violet-400 [animation-delay:-0.15s]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-fuchsia-400" />
+                      <span className="ml-1.5 text-violet-200">
                         {analyzingSetup
                           ? (uploadPct < 100 ? `Uploading photo (${uploadPct}%)…` : 'Analyzing your setup…')
                           : 'Thinking…'}
@@ -417,18 +417,18 @@ export default function AICopilot() {
 
               {/* Pending Image Preview */}
               {selectedImage && (
-                <div className="border-t border-slate-200 bg-slate-50 px-3 py-2 dark:border-dark-border dark:bg-dark-card">
+                <div className="border-t border-cyan-400/20 bg-slate-900/80 px-3 py-2">
                   <div className="flex items-center gap-2.5">
                     <img
                       src={selectedImage.previewUrl}
                       alt="Selected setup preview"
-                      className="h-12 w-12 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-dark-border"
+                      className="h-12 w-12 shrink-0 rounded-lg border border-cyan-400/30 object-cover"
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      <div className="truncate text-xs font-semibold text-cyan-100">
                         {selectedImage.file.name}
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[11px] text-violet-200">
                         {(selectedImage.file.size / 1024).toFixed(0)} KB · Ready for visual analysis
                       </div>
                     </div>
@@ -438,7 +438,7 @@ export default function AICopilot() {
                         onClick={() => fileInputRef.current?.click()}
                         title="Replace image"
                         aria-label="Replace image"
-                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:border-dark-border dark:bg-dark-surface dark:text-slate-200"
+                        className="rounded-lg border border-cyan-400/30 bg-slate-950/70 px-2 py-1 text-[11px] font-medium text-cyan-200 hover:border-cyan-300"
                       >
                         <FaExchangeAlt />
                       </button>
@@ -447,7 +447,7 @@ export default function AICopilot() {
                         onClick={() => clearPendingImage(true)}
                         title="Remove image"
                         aria-label="Remove image"
-                        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50 dark:border-dark-border dark:bg-dark-surface dark:text-red-400"
+                        className="rounded-lg border border-pink-400/35 bg-slate-950/70 px-2 py-1 text-[11px] font-medium text-pink-300 hover:border-pink-300"
                       >
                         <FaTimes />
                       </button>
@@ -455,7 +455,7 @@ export default function AICopilot() {
                         type="button"
                         disabled={busy}
                         onClick={() => analyzeAttachedSetup()}
-                        className="rounded-lg bg-brand-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-brand-700 disabled:opacity-50 dark:bg-violetAccent-600 dark:hover:bg-violetAccent-500"
+                        className="btn-primary !px-2.5 !py-1 !text-[11px]"
                       >
                         Analyze Setup
                       </button>
@@ -470,7 +470,7 @@ export default function AICopilot() {
                   e.preventDefault();
                   sendMessage(input);
                 }}
-                className="flex items-center gap-2 border-t border-slate-200 bg-white p-3 dark:border-dark-border dark:bg-dark-surface"
+                className="flex items-center gap-2 border-t border-cyan-400/20 bg-[#080a18]/95 p-3"
               >
                 <input
                   ref={fileInputRef}
