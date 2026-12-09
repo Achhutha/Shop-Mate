@@ -1,14 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import gsap from 'gsap';
+import { MotionPathPlugin } from 'gsap/MotionPathPlugin';
+import confetti from 'canvas-confetti';
+import { Rocket, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { useShop } from '../context/ShopContext';
+import { money } from '../utils/helpers';
+
+gsap.registerPlugin(MotionPathPlugin);
 
 const FLY_EVENT = 'shopmate:fly-to-cart';
-const TOAST_DURATION_MS = 4000;
+const TOAST_DURATION_MS = 4500;
+const FREE_SHIPPING_THRESHOLD = 999;
 
 const UPSELL_MESSAGES = [
-  '🚀 Launched into your cart! Add 1 more item to build an even better setup.',
-  '✨ Great pick! Keep exploring—pair it with another item to complete your collection.',
-  "🔥 Awesome choice! Your cart is taking shape—grab one more favorite while you're here!",
+  'Launched into your cart! Add 1 more item to build an even better setup.',
+  'Great pick! Keep exploring—pair it with another item to complete your collection.',
+  "Awesome choice! Your cart is taking shape—grab one more favorite while you're here!",
 ];
 
 /**
@@ -23,6 +32,28 @@ export function triggerFlyToCart(imgSrc, startRect) {
       detail: { imgSrc, startRect },
     })
   );
+}
+
+function prefersReducedMotion() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function fireConfettiBurst({ particleCount = 55, spread = 60, origin = { y: 0.75 } } = {}) {
+  if (typeof window === 'undefined' || prefersReducedMotion()) return;
+  try {
+    confetti({
+      particleCount,
+      spread,
+      gravity: 0.7,
+      ticks: 240,
+      origin,
+      colors: ['#22d3ee', '#8b5cf6', '#d946ef', '#fbbf24', '#34d399'],
+      disableForReducedMotion: true,
+    });
+  } catch {
+    // Ignore confetti errors in restricted environments
+  }
 }
 
 function pulseCartTarget(targetEl) {
@@ -121,13 +152,106 @@ function RocketGraphic() {
   );
 }
 
+function RocketLaunchItem({ item, onComplete }) {
+  const rocketRef = useRef(null);
+
+  useEffect(() => {
+    const el = rocketRef.current;
+    if (!el) return undefined;
+
+    if (prefersReducedMotion()) {
+      onComplete(item.id);
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      gsap.set(el, {
+        x: item.startX,
+        y: item.startY,
+        scale: 0.9,
+        opacity: 1,
+        transformOrigin: '50% 50%',
+      });
+
+      const tl = gsap.timeline({
+        onComplete: () => onComplete(item.id),
+      });
+
+      tl.to(el, {
+        duration: 1.05,
+        ease: 'power2.inOut',
+        motionPath: {
+          path: [
+            { x: item.startX, y: item.startY },
+            { x: item.midX, y: item.midY },
+            { x: item.endX, y: item.endY },
+          ],
+          curviness: 1.35,
+          autoRotate: 90,
+        },
+      })
+        .to(
+          el,
+          {
+            scale: 1.22,
+            duration: 0.4,
+            ease: 'power2.out',
+          },
+          0
+        )
+        .to(
+          el,
+          {
+            scale: 0.45,
+            opacity: 0,
+            duration: 0.35,
+            ease: 'power2.in',
+          },
+          0.7
+        );
+    }, rocketRef);
+
+    return () => ctx.revert();
+  }, [item, onComplete]);
+
+  return (
+    <div ref={rocketRef} className="fixed left-0 top-0 will-change-transform">
+      <RocketGraphic />
+    </div>
+  );
+}
+
 export default function FlyToCartOverlay() {
+  const { cart } = useShop();
   const [launches, setLaunches] = useState([]);
   const [toast, setToast] = useState(null);
   const messageIndexRef = useRef(0);
   const toastTimerRef = useRef(null);
 
+  const subtotal = useMemo(() => {
+    return (cart || []).reduce((sum, item) => {
+      const p = item?.product || {};
+      const unit =
+        p.finalPrice ||
+        (p.discountPrice > 0 && p.discountPrice < p.price ? p.discountPrice : p.price) ||
+        0;
+      return sum + unit * (item?.qty || 1);
+    }, 0);
+  }, [cart]);
+
+  const prevSubtotalRef = useRef(subtotal);
+
   useEffect(() => {
+    const prev = prevSubtotalRef.current;
+    prevSubtotalRef.current = subtotal;
+    if (prev < FREE_SHIPPING_THRESHOLD && subtotal >= FREE_SHIPPING_THRESHOLD) {
+      fireConfettiBurst({ particleCount: 75, spread: 72, origin: { y: 0.72 } });
+    }
+  }, [subtotal]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
     const onFly = (event) => {
       const { startRect } = event.detail || {};
       if (!startRect) return;
@@ -136,28 +260,39 @@ export default function FlyToCartOverlay() {
         document.querySelector('[data-cart-target]') ||
         document.querySelector('a[href="/cart"]');
 
-      if (targetEl) {
-        const targetRect = targetEl.getBoundingClientRect();
-        const startX = startRect.left;
-        const startY = startRect.top;
-        const endX = targetRect.left + targetRect.width / 2 - 22;
-        const endY = targetRect.top + targetRect.height / 2 - 22;
+      const fallbackRect = {
+        left: window.innerWidth - 56,
+        top: 20,
+        width: 28,
+        height: 28,
+      };
+      const targetRect = targetEl ? targetEl.getBoundingClientRect() : fallbackRect;
 
-        const dx = endX - startX;
-        const dy = endY - startY;
-        const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+      const startX = startRect.left;
+      const startY = startRect.top;
+      const endX = targetRect.left + targetRect.width / 2 - 22;
+      const endY = targetRect.top + targetRect.height / 2 - 22;
 
-        const midX = startX + dx * 0.35;
-        const midY = Math.min(startY, endY) - Math.max(70, Math.abs(dy) * 0.25);
+      const dx = endX - startX;
+      const dy = endY - startY;
 
-        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        setLaunches((prev) => [
-          ...prev,
-          { id, startX, startY, midX, midY, endX, endY, angleDeg },
-        ]);
-      }
+      const midX = startX + dx * 0.42;
+      const midY = Math.min(startY, endY) - Math.max(85, Math.abs(dy) * 0.28);
 
-      // Show rotating encouraging upsell toast
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setLaunches((prev) => [
+        ...prev,
+        { id, startX, startY, midX, midY, endX, endY },
+      ]);
+
+      const originX = Math.min(0.95, Math.max(0.05, (startRect.left + startRect.width / 2) / window.innerWidth));
+      const originY = Math.min(0.95, Math.max(0.05, (startRect.top + startRect.height / 2) / window.innerHeight));
+      fireConfettiBurst({
+        particleCount: 50,
+        spread: 58,
+        origin: { x: originX, y: originY },
+      });
+
       const msg = UPSELL_MESSAGES[messageIndexRef.current % UPSELL_MESSAGES.length];
       messageIndexRef.current += 1;
       const toastId = Date.now();
@@ -180,13 +315,13 @@ export default function FlyToCartOverlay() {
     };
   }, []);
 
-  const handleLaunchComplete = (id) => {
+  const handleLaunchComplete = useCallback((id) => {
     setLaunches((prev) => prev.filter((item) => item.id !== id));
     const targetEl =
       document.querySelector('[data-cart-target]') ||
       document.querySelector('a[href="/cart"]');
     pulseCartTarget(targetEl);
-  };
+  }, []);
 
   const dismissToast = () => {
     if (toastTimerRef.current) {
@@ -194,6 +329,12 @@ export default function FlyToCartOverlay() {
     }
     setToast(null);
   };
+
+  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - subtotal);
+  const shippingProgress = Math.min(
+    100,
+    Math.round((subtotal / FREE_SHIPPING_THRESHOLD) * 100)
+  );
 
   return (
     <>
@@ -203,32 +344,11 @@ export default function FlyToCartOverlay() {
         className="pointer-events-none fixed inset-0 z-50 overflow-hidden"
       >
         {launches.map((item) => (
-          <motion.div
+          <RocketLaunchItem
             key={item.id}
-            initial={{
-              x: item.startX,
-              y: item.startY,
-              scale: 0.9,
-              opacity: 1,
-              rotate: item.angleDeg * 0.35,
-            }}
-            animate={{
-              x: [item.startX, item.midX, item.endX],
-              y: [item.startY, item.midY, item.endY],
-              scale: [0.9, 1.25, 0.4],
-              opacity: [1, 1, 0],
-              rotate: [item.angleDeg * 0.35, item.angleDeg * 0.85, item.angleDeg],
-            }}
-            transition={{
-              duration: 0.75,
-              times: [0, 0.4, 1],
-              ease: [0.22, 1, 0.36, 1],
-            }}
-            onAnimationComplete={() => handleLaunchComplete(item.id)}
-            className="fixed left-0 top-0"
-          >
-            <RocketGraphic />
-          </motion.div>
+            item={item}
+            onComplete={handleLaunchComplete}
+          />
         ))}
       </div>
 
@@ -243,33 +363,58 @@ export default function FlyToCartOverlay() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.95 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="fixed bottom-20 right-6 z-40 w-[calc(100vw-3rem)] max-w-sm overflow-hidden rounded-2xl border border-cyan-400/30 bg-white/85 p-4 text-slate-800 shadow-xl backdrop-blur-md dark:border-cyan-400/25 dark:bg-slate-900/85 dark:text-slate-100"
+            className="fixed bottom-20 right-6 z-40 w-[calc(100vw-3rem)] max-w-sm overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#0b0e1f]/90 p-4 text-cyan-100 shadow-xl backdrop-blur-md"
           >
             <div className="flex items-start justify-between gap-3">
-              <p className="text-xs font-medium leading-relaxed sm:text-sm">
-                {toast.message}
-              </p>
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-cyan-400/35 bg-cyan-500/15 text-cyan-300">
+                  <Rocket className="h-4 w-4" />
+                </span>
+                <p className="text-xs font-medium leading-relaxed sm:text-sm">
+                  {toast.message}
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={dismissToast}
                 aria-label="Dismiss notification"
-                className="shrink-0 rounded-lg px-1.5 py-0.5 text-base leading-none text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"
+                className="shrink-0 rounded-lg p-1 text-violet-300 transition-colors hover:bg-white/10 hover:text-cyan-100"
               >
-                ×
+                <X className="h-4 w-4" />
               </button>
+            </div>
+
+            {/* Live ₹999 free-shipping progress bar */}
+            <div className="mt-3 rounded-xl border border-cyan-400/20 bg-slate-950/70 p-2.5">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium">
+                <span className="inline-flex items-center gap-1 text-cyan-200">
+                  <Sparkles className="h-3 w-3 text-cyan-300" />
+                  {remainingForFreeShipping > 0
+                    ? `Add ${money(remainingForFreeShipping)} more for free shipping`
+                    : 'Unlocked free shipping (₹999+)!'}
+                </span>
+                <span className="tabular-nums text-violet-200">{shippingProgress}%</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div
+                  style={{ width: `${shippingProgress}%` }}
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-fuchsia-500 transition-all duration-500 ease-out"
+                />
+              </div>
             </div>
 
             <div className="mt-2.5 flex items-center justify-end">
               <Link
                 to="/cart"
                 onClick={dismissToast}
-                className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02]"
               >
-                View Cart →
+                <ShoppingBag className="h-3.5 w-3.5" />
+                <span>View Cart</span>
               </Link>
             </div>
 
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-200/60 dark:bg-white/10">
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-white/10">
               <motion.div
                 initial={{ scaleX: 1 }}
                 animate={{ scaleX: 0 }}

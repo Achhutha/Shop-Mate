@@ -6,7 +6,7 @@ import {
   useSpring,
   useTransform,
 } from 'framer-motion';
-import { FaArrowUp } from 'react-icons/fa';
+import { ArrowUp } from 'lucide-react';
 
 const BUBBLES = [
   { id: 1, left: '8%', size: 8, duration: 7.5, delay: 0.2, drift: 10 },
@@ -149,7 +149,7 @@ export default function WaterScrollGauge() {
           className="group fixed bottom-6 left-5 z-30 hidden items-center gap-2 rounded-full border border-white/50 bg-white/75 px-3 py-2 text-xs font-semibold text-slate-800 shadow-lg backdrop-blur-md transition-all duration-200 hover:scale-105 hover:bg-white/90 focus:outline-none dark:border-white/15 dark:bg-slate-900/75 dark:text-slate-100 dark:hover:bg-slate-900/90 sm:flex"
         >
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-400 text-[10px] text-white shadow-sm transition-transform duration-200 group-hover:-translate-y-0.5">
-            <FaArrowUp />
+            <ArrowUp className="h-3.5 w-3.5" />
           </span>
           <span className="tabular-nums">{percent}%</span>
         </button>

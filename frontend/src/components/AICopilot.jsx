@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { FaRobot, FaTimes, FaPaperPlane, FaTrashAlt, FaMagic, FaCamera, FaExchangeAlt } from 'react-icons/fa';
+import { FaRobot, FaPaperPlane, FaTrashAlt, FaCamera, FaExchangeAlt } from 'react-icons/fa';
+import { Sparkles, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { copilotChat, copilotAnalyzeSetup, copilotConfirmCart, errMsg } from '../services/api';
 import { useShop } from '../context/ShopContext';
@@ -278,7 +279,7 @@ export default function AICopilot() {
             aria-label="Open AI Shopping Copilot"
             className="holo-pod-clip-sm fixed bottom-5 right-5 z-40 flex items-center gap-2 border border-cyan-400/50 bg-gradient-to-r from-violet-700/95 via-indigo-700/95 to-cyan-600/95 px-4 py-3 text-sm font-semibold text-cyan-100 shadow-[0_0_24px_rgba(34,211,238,0.4)] transition hover:border-cyan-300/80 hover:shadow-[0_0_32px_rgba(139,92,246,0.55)]"
           >
-            <FaMagic className="text-sm" />
+            <Sparkles className="h-4 w-4" />
             <span className="hidden sm:inline">AI Copilot</span>
           </motion.button>
         )}
@@ -296,6 +297,7 @@ export default function AICopilot() {
             />
 
             <motion.aside
+              data-lenis-prevent
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
@@ -354,13 +356,13 @@ export default function AICopilot() {
                     aria-label="Close Copilot"
                     className="rounded-lg p-2 text-violet-200 transition hover:bg-cyan-500/15 hover:text-cyan-200"
                   >
-                    <FaTimes />
+                    <X className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
               {/* Messages */}
-              <div className="flex-1 space-y-4 overflow-y-auto p-4">
+              <div data-lenis-prevent className="flex-1 space-y-4 overflow-y-auto p-4">
                 {messages.map((m) => (
                   <CopilotMessage
                     key={m.id}
@@ -449,7 +451,7 @@ export default function AICopilot() {
                         aria-label="Remove image"
                         className="rounded-lg border border-pink-400/35 bg-slate-950/70 px-2 py-1 text-[11px] font-medium text-pink-300 hover:border-pink-300"
                       >
-                        <FaTimes />
+                        <X className="h-3.5 w-3.5" />
                       </button>
                       <button
                         type="button"

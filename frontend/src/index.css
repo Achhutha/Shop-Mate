@@ -76,3 +76,31 @@
     @apply px-3 py-2.5 text-sm text-violet-200;
   }
 }
+
+@keyframes ai-scanline-sweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+  }
+  82% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(240%);
+    opacity: 0;
+  }
+}
+
+.ai-scanline-beam {
+  animation: ai-scanline-sweep 1.3s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-scanline-beam {
+    animation: none;
+    opacity: 0;
+  }
+}

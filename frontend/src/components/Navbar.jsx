@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { FaSearch, FaShoppingCart, FaHeart, FaUser, FaBars, FaTimes, FaMagic } from 'react-icons/fa';
+import { FaSearch, FaHeart, FaUser, FaBars } from 'react-icons/fa';
+import { Sparkles, ShoppingBag, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import ThemeToggle from './ThemeToggle';
@@ -11,14 +12,29 @@ export default function Navbar({ promo }) {
   const { count, wishlist } = useShop();
   const [q, setQ] = useState('');
   const [aiMode, setAiMode] = useState(false);
+  const [scanPulse, setScanPulse] = useState(false);
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
+  const scanTimerRef = useRef(null);
   const nav = useNavigate();
+
+  useEffect(() => {
+    return () => {
+      if (scanTimerRef.current) window.clearTimeout(scanTimerRef.current);
+    };
+  }, []);
+
   const search = (e) => {
     e.preventDefault();
     const trimmed = q.trim();
-    if (aiMode && trimmed) nav(`/products?ai=1&q=${encodeURIComponent(trimmed)}`);
-    else nav(`/products?q=${encodeURIComponent(q)}`);
+    if (aiMode && trimmed) {
+      setScanPulse(true);
+      if (scanTimerRef.current) window.clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = window.setTimeout(() => setScanPulse(false), 1300);
+      nav(`/products?ai=1&q=${encodeURIComponent(trimmed)}`);
+    } else {
+      nav(`/products?q=${encodeURIComponent(q)}`);
+    }
     setOpen(false);
   };
   const link = ({ isActive }) =>
@@ -36,7 +52,7 @@ export default function Navbar({ promo }) {
       )}
       <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3 lg:gap-4">
         <button className="shrink-0 text-cyan-200 md:hidden" onClick={() => setOpen(!open)} aria-label="Menu">
-          {open ? <FaTimes /> : <FaBars />}
+          {open ? <X className="h-5 w-5" /> : <FaBars />}
         </button>
         <Link to="/" className="shrink-0"><Logo light /></Link>
         <nav className="ml-2 hidden shrink-0 gap-4 md:flex lg:ml-6 lg:gap-6">
@@ -57,15 +73,23 @@ export default function Navbar({ promo }) {
                 : 'border-cyan-400/25 bg-slate-950/75 text-violet-200 hover:text-cyan-200'
             }`}
           >
-            <FaMagic className="text-[11px]" />
+            <Sparkles className="h-3.5 w-3.5" />
             <span>AI</span>
           </button>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={aiMode ? 'Ask AI: e.g. Wireless earbuds under ₹1500…' : 'Search products…'}
-            className="input rounded-none"
-          />
+          <div className="relative flex-1 overflow-hidden">
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={aiMode ? 'Ask AI: e.g. Wireless earbuds under ₹1500…' : 'Search products…'}
+              className="input rounded-none"
+            />
+            {(aiMode || scanPulse) && (
+              <span
+                aria-hidden="true"
+                className="ai-scanline-beam pointer-events-none absolute inset-y-0 left-0 w-2/5 bg-gradient-to-r from-transparent via-cyan-400/35 to-violet-500/35"
+              />
+            )}
+          </div>
           <button className="btn-primary rounded-l-none" aria-label="Search"><FaSearch /></button>
         </form>
         <div className="ml-auto flex shrink-0 items-center gap-4 md:ml-0">
@@ -79,7 +103,7 @@ export default function Navbar({ promo }) {
             )}
           </Link>
           <Link to="/cart" data-cart-target className="relative text-lg text-violet-200 transition-colors hover:text-cyan-200" aria-label="Cart">
-            <FaShoppingCart />
+            <ShoppingBag className="h-5 w-5" />
             {count > 0 && (
               <span className="absolute -right-2 -top-2 rounded-full border border-cyan-300/40 bg-cyan-600 px-1.5 text-[10px] text-cyan-100">
                 {count}
@@ -121,15 +145,23 @@ export default function Navbar({ promo }) {
                   : 'border-cyan-400/25 bg-slate-950/75 text-violet-200'
               }`}
             >
-              <FaMagic className="text-[11px]" />
+              <Sparkles className="h-3.5 w-3.5" />
               <span>AI</span>
             </button>
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={aiMode ? 'Ask AI: e.g. Gaming laptop under ₹60000…' : 'Search…'}
-              className="input rounded-none"
-            />
+            <div className="relative flex-1 overflow-hidden">
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={aiMode ? 'Ask AI: e.g. Gaming laptop under ₹60000…' : 'Search…'}
+                className="input rounded-none"
+              />
+              {(aiMode || scanPulse) && (
+                <span
+                  aria-hidden="true"
+                  className="ai-scanline-beam pointer-events-none absolute inset-y-0 left-0 w-2/5 bg-gradient-to-r from-transparent via-cyan-400/35 to-violet-500/35"
+                />
+              )}
+            </div>
             <button className="btn-primary rounded-l-none" aria-label="Search"><FaSearch /></button>
           </form>
           <div className="flex flex-col gap-3" onClick={() => setOpen(false)}>

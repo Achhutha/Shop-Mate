@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
+import Lenis from 'lenis';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import AICopilot from '../components/AICopilot';
@@ -9,6 +11,24 @@ import useFetch from '../hooks/useFetch';
 
 export default function MainLayout() {
   const { data } = useFetch('/settings');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (prefersReducedMotion) return undefined;
+
+    const lenis = new Lenis({
+      autoRaf: true,
+      duration: 1.15,
+      smoothWheel: true,
+      allowNestedScroll: true,
+    });
+
+    return () => {
+      lenis.destroy();
+    };
+  }, []);
+
   return (
     <div className="relative flex min-h-screen flex-col bg-[#070814] text-cyan-100 transition-colors duration-300">
       <div
