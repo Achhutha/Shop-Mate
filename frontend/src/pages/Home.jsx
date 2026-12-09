@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import gsap from 'gsap';
+import { motion } from 'framer-motion';
 import {
   Headphones, Briefcase, Sparkles, BookOpen, Cpu, Shirt,
   Gamepad2, ShoppingBasket, Home as HomeIcon, Laptop, Smartphone, Dumbbell,
-  Truck, Bot, RotateCcw, ShieldCheck, Tag, Flame,
+  Truck, Bot, RotateCcw, ShieldCheck, Tag, Flame, Sun, Moon, RefreshCw, ArrowRight, Radio,
 } from 'lucide-react';
 import useFetch from '../hooks/useFetch';
 import ProductCard from '../components/ProductCard';
@@ -11,7 +13,12 @@ import { Spinner, ErrorBox } from '../components/ui';
 import { imgUrl, onImgError, getRecommendations } from '../services/api';
 import { money, discountPct } from '../utils/helpers';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { openAICopilot } from '../components/AICopilot';
+import { generateHomeCopy } from '../components/home/homeCopy';
+import { HomeActionButton, HOME_CLIP_SHAPES } from '../components/home/HomeActionButton';
+import ShowroomStage3D from '../components/home/ShowroomStage3D';
+import LiveStoreAnalytics from '../components/home/LiveStoreAnalytics';
 
 const CATEGORY_ICONS = {
   'audio-wearables': Headphones,
@@ -28,57 +35,78 @@ const CATEGORY_ICONS = {
   'sports-fitness': Dumbbell,
 };
 
-const AI_SHORTCUTS = [
-  { label: 'Under ₹999 Deals', prompt: 'Show me the best products under ₹999.' },
-  { label: 'College Tech Setup', prompt: 'Build a complete college tech setup under ₹15,000.' },
-  { label: 'Top Rated Gadgets', prompt: 'Find the top-rated electronics and audio gadgets.' },
-  { label: 'Everyday Essentials', prompt: 'Recommend everyday grocery and home essentials.' },
-];
-
 const TRUST_ITEMS = [
-  { icon: Truck, title: 'Free Shipping Above ₹999', desc: 'Fast doorstep delivery across India' },
-  { icon: Bot, title: 'AI-Powered Price & Bundle Check', desc: 'Smart setup & budget recommendations' },
-  { icon: RotateCcw, title: '7-Day Easy Returns', desc: 'Hassle-free pickup & replacements' },
-  { icon: ShieldCheck, title: 'Secure Payments', desc: 'Verified Razorpay & COD checkout' },
+  { icon: Truck, title: 'Free Shipping Above ₹999', desc: 'Fast doorstep delivery across India', accent: 'text-cyan-300' },
+  { icon: Bot, title: 'AI Price & Bundle Check', desc: 'Smart setup & budget recommendations', accent: 'text-violet-300' },
+  { icon: RotateCcw, title: '7-Day Easy Returns', desc: 'Hassle-free pickup & replacements', accent: 'text-amber-300' },
+  { icon: ShieldCheck, title: 'Secure Payments', desc: 'Verified Razorpay & COD checkout', accent: 'text-emerald-300' },
 ];
 
-const Section = ({ title, items, to, icon: Icon }) => items?.length > 0 && (
-  <section className="mt-10">
-    <div className="mb-4 flex items-end justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">
-        {Icon && <Icon className="h-5 w-5 text-brand-600 dark:text-violetAccent-500" />}
-        <span>{title}</span>
-      </h2>
-      {to && <Link to={to} className="shrink-0 text-sm font-semibold text-brand-600 hover:underline dark:text-violet-400">View all →</Link>}
-    </div>
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
-      {items.map((p) => <ProductCard key={p._id} p={p} reason={p.reason} />)}
-    </div>
-  </section>
-);
+const ShowroomSection = ({ title, items, to, icon: Icon, isDark }) =>
+  items?.length > 0 && (
+    <section className="home-reveal mt-12">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          {Icon && (
+            <span
+              style={{ clipPath: HOME_CLIP_SHAPES.chamferedHex }}
+              className={`flex h-8 w-8 items-center justify-center ${
+                isDark ? 'bg-cyan-500/15 text-cyan-300' : 'bg-indigo-100 text-indigo-700'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+            </span>
+          )}
+          <h2 className={`text-xl font-extrabold tracking-tight sm:text-2xl ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+            {title}
+          </h2>
+        </div>
+        {to && (
+          <HomeActionButton to={to} shape="angledRight" variant="violet" size="xs" isDark={isDark}>
+            <span>View All</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </HomeActionButton>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+        {items.map((p) => (
+          <ProductCard key={p._id} p={p} reason={p.reason} />
+        ))}
+      </div>
+    </section>
+  );
 
 export default function Home() {
   const { user } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const home = useFetch('/products/home');
   const cats = useFetch('/categories');
   const st = useFetch('/settings');
+
   const [recs, setRecs] = useState([]);
   const [recent, setRecent] = useState([]);
+  const [bannerIdx, setBannerIdx] = useState(0);
+  const [copy, setCopy] = useState(() => generateHomeCopy());
+  const rootRef = useRef(null);
+
   const banners = st.data?.settings?.banners || [];
-  const [i, setI] = useState(0);
 
   useEffect(() => {
-    if (banners.length < 2) return;
-    const t = setInterval(() => setI((x) => (x + 1) % banners.length), 5000);
+    if (banners.length < 2) return undefined;
+    const t = setInterval(() => setBannerIdx((x) => (x + 1) % banners.length), 5500);
     return () => clearInterval(t);
   }, [banners.length]);
 
   useEffect(() => {
     let cancelled = false;
     getRecommendations({ limit: 4 })
-      .then((res) => { if (!cancelled) setRecs(res?.products || []); })
+      .then((res) => {
+        if (!cancelled) setRecs(res?.products || []);
+      })
       .catch(() => {});
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [user?._id]);
 
   useEffect(() => {
@@ -90,171 +118,428 @@ export default function Home() {
     }
   }, []);
 
-  const topDeals = useMemo(() => {
+  // Unhurried GSAP entrance choreography with proper context cleanup
+  useEffect(() => {
+    if (home.loading || !rootRef.current) return undefined;
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (prefersReducedMotion) return undefined;
+
+    const ctx = gsap.context(() => {
+      gsap.from('.home-hero-stagger', {
+        y: 20,
+        opacity: 0,
+        duration: 0.72,
+        stagger: 0.1,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      });
+    }, rootRef);
+
+    return () => ctx.revert();
+  }, [home.loading]);
+
+  const allProducts = useMemo(() => {
     const pool = [
       ...(home.data?.featured || []),
       ...(home.data?.latest || []),
       ...(home.data?.bestSellers || []),
+      ...recs,
     ];
     const unique = new Map();
     for (const p of pool) {
       if (p?._id && !unique.has(p._id)) unique.set(p._id, p);
     }
-    return [...unique.values()]
+    return [...unique.values()];
+  }, [home.data, recs]);
+
+  const topDeals = useMemo(() => {
+    return allProducts
       .filter((p) => discountPct(p) > 0)
       .sort((a, b) => discountPct(b) - discountPct(a))
       .slice(0, 4);
-  }, [home.data]);
+  }, [allProducts]);
 
   if (home.loading) return <Spinner />;
   if (home.error) return <ErrorBox msg={home.error} />;
 
-  const b = banners[i % (banners.length || 1)];
+  const activeBanner = banners[bannerIdx % (banners.length || 1)];
   const heroShowcase = (home.data?.featured?.length ? home.data.featured : home.data?.latest || []).slice(0, 3);
 
   return (
-    <div>
-      {/* Split Hero Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-900 via-brand-700 to-violet-700 text-white shadow-lg">
-        {b?.image && <img src={imgUrl(b.image)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-20" />}
-        <div className="relative grid items-center gap-6 px-6 py-8 sm:px-10 sm:py-11 lg:grid-cols-[1.15fr_0.85fr]">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white/95 backdrop-blur-sm">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>AI-Powered Storefront</span>
-            </span>
-            <h1 className="mt-3 max-w-xl text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl">
-              {b?.title || 'Everything you love, delivered.'}
-            </h1>
-            <p className="mt-2.5 max-w-lg text-sm text-brand-100 sm:text-base">
-              {b?.subtitle || 'Discover curated essentials, smart bundles, and verified deals across 12 categories.'}
-            </p>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Link to={b?.link || '/products'} className="btn bg-white text-brand-700 hover:bg-brand-50">
-                Shop now
-              </Link>
-              <button
-                type="button"
-                onClick={() => openAICopilot()}
-                className="btn border border-white/30 bg-white/10 text-white backdrop-blur-sm hover:bg-white/20"
-              >
-                <Sparkles className="h-4 w-4" />
-                <span>Ask AI Copilot</span>
-              </button>
-            </div>
-          </div>
+    <div ref={rootRef} className="relative pb-28">
+      {/* Command Showroom Ambient Mesh & Subtle Depth Grid */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-x-4 -top-6 bottom-0 -z-10 overflow-hidden"
+      >
+        <div
+          className="absolute inset-0 opacity-35"
+          style={{
+            backgroundImage: isDark
+              ? 'linear-gradient(to right, rgba(34,211,238,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(139,92,246,0.06) 1px, transparent 1px)'
+              : 'linear-gradient(to right, rgba(79,70,229,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(14,165,233,0.06) 1px, transparent 1px)',
+            backgroundSize: '44px 44px',
+            maskImage: 'radial-gradient(ellipse at 50% 20%, black 40%, transparent 80%)',
+          }}
+        />
+        <div
+          className="absolute -top-24 left-1/4 h-80 w-80 rounded-full blur-[110px]"
+          style={{ background: isDark ? 'rgba(34, 211, 238, 0.14)' : 'rgba(56, 189, 248, 0.2)' }}
+        />
+        <div
+          className="absolute top-32 right-1/5 h-96 w-96 rounded-full blur-[120px]"
+          style={{ background: isDark ? 'rgba(139, 92, 246, 0.16)' : 'rgba(167, 139, 250, 0.22)' }}
+        />
+      </div>
 
-          {heroShowcase.length > 0 && (
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-              {heroShowcase.map((p) => {
-                const off = discountPct(p);
-                const displayPrice = p.finalPrice || p.price;
-                return (
-                  <Link
-                    key={p._id}
-                    to={`/products/${p.slug}`}
-                    className="group flex flex-col overflow-hidden rounded-xl border border-white/15 bg-white/10 p-2 backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white/20"
-                  >
-                    <div className="relative aspect-square overflow-hidden rounded-lg bg-white">
-                      <img
-                        src={imgUrl(p.images?.[0])}
-                        onError={onImgError}
-                        alt={p.name}
-                        className="h-full w-full object-contain p-1.5 transition duration-300 group-hover:scale-105"
-                      />
-                      {off > 0 && (
-                        <span className="absolute left-1 top-1 rounded bg-red-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                          {off}% OFF
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-2 line-clamp-1 text-xs font-semibold text-white">{p.name}</div>
-                    <div className="text-xs font-bold text-amber-300">{money(displayPrice)}</div>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
+      {/* Top Showroom Telemetry Bar */}
+      <div className="home-hero-stagger mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div
+          style={{ clipPath: HOME_CLIP_SHAPES.angledRight }}
+          className={`inline-flex items-center gap-2 border-l-2 border-cyan-400 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide ${
+            isDark ? 'bg-[#091229]/90 text-cyan-200' : 'bg-indigo-50/95 text-indigo-900'
+          }`}
+        >
+          <Radio className="h-3.5 w-3.5 animate-pulse text-emerald-400" />
+          <span className="font-bold text-amber-400">{copy.callout.tag}:</span>
+          <span>{copy.callout.text}</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <HomeActionButton
+            onClick={() => setCopy(generateHomeCopy())}
+            shape="skewTrigger"
+            variant="emerald"
+            size="xs"
+            isDark={isDark}
+            ariaLabel="Shuffle showroom copy"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Shuffle Copy</span>
+          </HomeActionButton>
+
+          <HomeActionButton
+            onClick={toggleTheme}
+            shape="chamferedHex"
+            variant={isDark ? 'amber' : 'violet'}
+            size="xs"
+            isDark={isDark}
+            ariaLabel="Toggle showroom theme"
+          >
+            {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            <span>{isDark ? 'Light Deck' : 'Obsidian Deck'}</span>
+          </HomeActionButton>
         </div>
       </div>
 
-      {/* AI Shopping Shortcuts */}
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-          <Sparkles className="h-3.5 w-3.5 text-brand-600 dark:text-violetAccent-500" />
-          <span>AI Shortcuts:</span>
+      {/* Command Showroom Asymmetric Hero */}
+      <section
+        style={{ clipPath: HOME_CLIP_SHAPES.notchedCorner }}
+        className="home-hero-stagger relative bg-gradient-to-br from-cyan-400/55 via-violet-500/45 to-amber-400/50 p-[1.5px] shadow-[0_0_50px_rgba(34,211,238,0.14)]"
+      >
+        <div
+          style={{ clipPath: HOME_CLIP_SHAPES.notchedCorner }}
+          className={`relative overflow-hidden px-5 py-7 sm:px-9 sm:py-10 ${
+            isDark
+              ? 'bg-gradient-to-br from-[#060b1e]/98 via-[#0b102b]/95 to-[#120b29]/98 text-cyan-100'
+              : 'bg-gradient-to-br from-slate-50/98 via-cyan-50/95 to-indigo-50/98 text-indigo-950'
+          }`}
+        >
+          {activeBanner?.image && (
+            <img
+              src={imgUrl(activeBanner.image)}
+              alt=""
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-10 mix-blend-luminosity"
+            />
+          )}
+
+          <div className="relative grid items-center gap-8 lg:grid-cols-[1.08fr_0.92fr]">
+            {/* Left Column: Dynamic Copy, Home-Exclusive CTAs & Spotlight Trio */}
+            <div>
+              <span
+                style={{ clipPath: HOME_CLIP_SHAPES.angledRight }}
+                className={`inline-flex items-center gap-2 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.18em] ${
+                  isDark
+                    ? 'bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-400/30'
+                    : 'bg-indigo-100 text-indigo-900 ring-1 ring-indigo-300'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                <span>{copy.eyebrow}</span>
+              </span>
+
+              <h1
+                className={`mt-4 max-w-2xl text-3xl font-extrabold leading-[1.12] tracking-tight sm:text-4xl lg:text-5xl ${
+                  isDark
+                    ? 'bg-gradient-to-r from-cyan-200 via-violet-200 to-amber-200 bg-clip-text text-transparent'
+                    : 'text-indigo-950'
+                }`}
+              >
+                {activeBanner?.title || copy.headline}
+              </h1>
+
+              <p
+                className={`mt-3.5 max-w-xl text-sm leading-relaxed sm:text-base ${
+                  isDark ? 'text-violet-200/90' : 'text-indigo-900/80'
+                }`}
+              >
+                {activeBanner?.subtitle || copy.subheadline}
+              </p>
+
+              {/* Home-Exclusive Clipped CTAs */}
+              <div className="mt-6 flex flex-wrap items-center gap-3.5">
+                <HomeActionButton
+                  to={activeBanner?.link || '/products'}
+                  shape="angledRight"
+                  variant="cyan"
+                  size="lg"
+                  isDark={isDark}
+                >
+                  <span>{copy.primaryCta}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </HomeActionButton>
+
+                <HomeActionButton
+                  onClick={() => openAICopilot()}
+                  shape="angledLeft"
+                  variant="violet"
+                  size="lg"
+                  isDark={isDark}
+                >
+                  <Sparkles className="h-4 w-4 text-amber-300" />
+                  <span>{copy.secondaryCta}</span>
+                </HomeActionButton>
+              </div>
+
+              {/* Elevated Spotlight Trio */}
+              {heroShowcase.length > 0 && (
+                <div className="mt-7 grid grid-cols-3 gap-3">
+                  {heroShowcase.map((p) => {
+                    const off = discountPct(p);
+                    const displayPrice = p.finalPrice || p.price;
+                    return (
+                      <Link
+                        key={p._id}
+                        to={`/products/${p.slug}`}
+                        style={{ clipPath: HOME_CLIP_SHAPES.notchedCorner }}
+                        className={`group relative flex flex-col p-[1px] transition-transform duration-500 hover:-translate-y-1 ${
+                          isDark
+                            ? 'bg-gradient-to-br from-cyan-400/40 via-violet-500/35 to-amber-400/35'
+                            : 'bg-gradient-to-br from-indigo-300 to-cyan-300'
+                        }`}
+                      >
+                        <div
+                          style={{ clipPath: HOME_CLIP_SHAPES.notchedCorner }}
+                          className={`flex h-full flex-col p-2.5 ${
+                            isDark ? 'bg-[#080f24]/95' : 'bg-white/95'
+                          }`}
+                        >
+                          <div className="relative aspect-square overflow-hidden bg-slate-900/40 p-1.5">
+                            <img
+                              src={imgUrl(p.images?.[0])}
+                              onError={onImgError}
+                              alt={p.name}
+                              className="h-full w-full object-contain transition duration-500 group-hover:scale-105"
+                            />
+                            {off > 0 && (
+                              <span
+                                style={{ clipPath: HOME_CLIP_SHAPES.skewTrigger }}
+                                className="absolute left-1 top-1 bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-rose-50"
+                              >
+                                {off}% OFF
+                              </span>
+                            )}
+                          </div>
+                          <div
+                            className={`mt-2 line-clamp-1 text-xs font-semibold ${
+                              isDark ? 'text-cyan-100' : 'text-indigo-950'
+                            }`}
+                          >
+                            {p.name}
+                          </div>
+                          <div className="text-xs font-bold text-amber-400">{money(displayPrice)}</div>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Interactive 3D Showroom Stage */}
+            <div className="w-full">
+              <ShowroomStage3D spotlight={copy.showcase} isDark={isDark} />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* AI Shopping Shortcuts (Home-exclusive geometric chips) */}
+      <div className="home-hero-stagger mt-6 flex flex-wrap items-center gap-2.5">
+        <span
+          style={{ clipPath: HOME_CLIP_SHAPES.skewTrigger }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] ${
+            isDark ? 'bg-violet-500/15 text-violet-200' : 'bg-indigo-100 text-indigo-900'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+          <span>AI Shortcuts</span>
         </span>
-        {AI_SHORTCUTS.map((s) => (
-          <button
+        {copy.shortcuts.map((s) => (
+          <HomeActionButton
             key={s.label}
-            type="button"
             onClick={() => openAICopilot(s.prompt)}
-            className="rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-400 hover:text-brand-600 dark:border-dark-border dark:bg-dark-card dark:text-slate-200 dark:hover:border-violetAccent-500 dark:hover:text-violet-300"
+            shape="chamferedHex"
+            variant={s.accent || 'cyan'}
+            size="xs"
+            isDark={isDark}
           >
-            {s.label}
-          </button>
+            <span>{s.label}</span>
+          </HomeActionButton>
         ))}
       </div>
 
-      {/* Icon-Enhanced Category Grid */}
+      {/* Category Command Matrix */}
       {cats.data?.categories?.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-4 text-xl font-bold text-slate-900 dark:text-white sm:text-2xl">Shop by category</h2>
+        <section className="home-hero-stagger mt-10">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className={`text-xl font-extrabold tracking-tight sm:text-2xl ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+              Shop by Category
+            </h2>
+            <span className="text-xs font-semibold uppercase tracking-widest text-violet-300">
+              {cats.data.categories.length} Active Sectors
+            </span>
+          </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {cats.data.categories.map((c) => {
               const Icon = CATEGORY_ICONS[c.slug] || Tag;
               return (
-                <Link
+                <motion.div
                   key={c._id}
-                  to={`/products?category=${c.slug}`}
-                  className="card group flex flex-col items-center gap-2 p-4 text-center text-sm font-semibold text-slate-800 transition hover:-translate-y-0.5 hover:border-brand-500 hover:text-brand-600 dark:text-slate-100 dark:hover:border-violetAccent-500 dark:hover:text-violet-300"
+                  whileHover={{ y: -3 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 transition-transform duration-200 group-hover:scale-110 dark:bg-violetAccent-600/15 dark:text-violet-400">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <span className="line-clamp-1">{c.name}</span>
-                </Link>
+                  <Link
+                    to={`/products?category=${c.slug}`}
+                    style={{ clipPath: HOME_CLIP_SHAPES.notchedCorner }}
+                    className={`group relative block p-[1.5px] transition-all duration-500 ${
+                      isDark
+                        ? 'bg-gradient-to-br from-cyan-400/35 via-violet-500/30 to-fuchsia-400/30 hover:from-cyan-300 hover:to-amber-300'
+                        : 'bg-gradient-to-br from-indigo-300 to-cyan-300 hover:from-indigo-500 hover:to-cyan-500'
+                    }`}
+                  >
+                    <div
+                      style={{ clipPath: HOME_CLIP_SHAPES.notchedCorner }}
+                      className={`relative flex flex-col items-center gap-2.5 overflow-hidden p-4 text-center text-sm font-semibold ${
+                        isDark ? 'bg-[#080d22]/95 text-cyan-100' : 'bg-white/95 text-indigo-950'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-cyan-300/15 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+                      />
+                      <div
+                        style={{ clipPath: HOME_CLIP_SHAPES.chamferedHex }}
+                        className={`flex h-10 w-10 items-center justify-center transition-transform duration-500 group-hover:scale-110 ${
+                          isDark ? 'bg-cyan-500/15 text-cyan-300' : 'bg-indigo-100 text-indigo-700'
+                        }`}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <span className="line-clamp-1">{c.name}</span>
+                    </div>
+                  </Link>
+                </motion.div>
               );
             })}
           </div>
         </section>
       )}
 
-      <Section title="Recommended For You" items={recs} to="/products" icon={Sparkles} />
-      <Section title="Top Deals & Trending" items={topDeals} to="/products?sort=popular" icon={Flame} />
-      <Section title="Featured products" items={home.data.featured} to="/products" />
+      {/* Interactive Live Store & Deal Analytics */}
+      <LiveStoreAnalytics
+        categories={cats.data?.categories || []}
+        products={allProducts}
+        spotlight={copy.analytics}
+        isDark={isDark}
+      />
 
-      <div className="mt-10 grid gap-4 md:grid-cols-2">
+      <ShowroomSection title="Recommended For You" items={recs} to="/products" icon={Sparkles} isDark={isDark} />
+      <ShowroomSection title="Top Deals & Trending" items={topDeals} to="/products?sort=popular" icon={Flame} isDark={isDark} />
+      <ShowroomSection title="Featured Products" items={home.data.featured} to="/products" isDark={isDark} />
+
+      {/* Dual Command Portals (Budget & Trending) */}
+      <div className="mt-12 grid gap-4 md:grid-cols-2">
         <Link
           to="/products?sort=price_asc"
-          className="rounded-xl border border-amber-200 bg-amber-100 p-7 text-slate-900 transition hover:shadow-md dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-slate-100"
+          style={{ clipPath: HOME_CLIP_SHAPES.angledRight }}
+          className="group bg-gradient-to-r from-amber-400/60 via-orange-400/50 to-rose-400/50 p-[1.5px] transition-transform duration-500 hover:-translate-y-1"
         >
-          <div className="text-xl font-bold">Budget picks</div>
-          <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">Best deals sorted by lowest price</div>
+          <div
+            style={{ clipPath: HOME_CLIP_SHAPES.angledRight }}
+            className={`relative overflow-hidden p-7 ${
+              isDark ? 'bg-[#17110a]/95 text-amber-100' : 'bg-amber-50/95 text-amber-950'
+            }`}
+          >
+            <div className="text-xs font-bold uppercase tracking-widest text-amber-400">PRICE VELOCITY</div>
+            <div className="mt-1 text-2xl font-extrabold">{copy.budgetPortal.title}</div>
+            <div className={`mt-1 text-sm ${isDark ? 'text-amber-200/80' : 'text-amber-900/75'}`}>
+              {copy.budgetPortal.desc}
+            </div>
+          </div>
         </Link>
+
         <Link
           to="/products?sort=popular"
-          className="rounded-xl border border-emerald-200 bg-emerald-100 p-7 text-slate-900 transition hover:shadow-md dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-slate-100"
+          style={{ clipPath: HOME_CLIP_SHAPES.angledLeft }}
+          className="group bg-gradient-to-r from-emerald-400/60 via-teal-400/50 to-cyan-400/50 p-[1.5px] transition-transform duration-500 hover:-translate-y-1"
         >
-          <div className="text-xl font-bold">Trending now</div>
-          <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">What everyone is buying</div>
+          <div
+            style={{ clipPath: HOME_CLIP_SHAPES.angledLeft }}
+            className={`relative overflow-hidden p-7 ${
+              isDark ? 'bg-[#071817]/95 text-emerald-100' : 'bg-emerald-50/95 text-emerald-950'
+            }`}
+          >
+            <div className="text-xs font-bold uppercase tracking-widest text-emerald-400">LIVE DEMAND</div>
+            <div className="mt-1 text-2xl font-extrabold">{copy.trendingPortal.title}</div>
+            <div className={`mt-1 text-sm ${isDark ? 'text-emerald-200/80' : 'text-emerald-900/75'}`}>
+              {copy.trendingPortal.desc}
+            </div>
+          </div>
         </Link>
       </div>
 
-      <Section title="Latest arrivals" items={home.data.latest} to="/products?sort=newest" />
-      <Section title="Best sellers" items={home.data.bestSellers} to="/products?sort=popular" />
-      {recent.length > 0 && <Section title="Recently Viewed" items={recent} to="/products" />}
+      <ShowroomSection title="Latest Arrivals" items={home.data.latest} to="/products?sort=newest" isDark={isDark} />
+      <ShowroomSection title="Best Sellers" items={home.data.bestSellers} to="/products?sort=popular" isDark={isDark} />
+      {recent.length > 0 && <ShowroomSection title="Recently Viewed" items={recent} to="/products" isDark={isDark} />}
 
       {/* Trust Strip Above Footer */}
-      <section className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {TRUST_ITEMS.map(({ icon: Icon, title, desc }) => (
-          <div key={title} className="card flex items-center gap-3.5 p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-violetAccent-600/15 dark:text-violet-400">
-              <Icon className="h-5 w-5" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-slate-900 dark:text-white">{title}</div>
-              <div className="text-xs text-slate-500 dark:text-slate-400">{desc}</div>
+      <section className="mt-14 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        {TRUST_ITEMS.map(({ icon: Icon, title, desc, accent }) => (
+          <div
+            key={title}
+            style={{ clipPath: HOME_CLIP_SHAPES.notchedCorner }}
+            className="bg-gradient-to-br from-cyan-400/30 via-violet-500/25 to-amber-400/25 p-[1px]"
+          >
+            <div
+              style={{ clipPath: HOME_CLIP_SHAPES.notchedCorner }}
+              className={`flex h-full items-center gap-3.5 p-4 ${
+                isDark ? 'bg-[#080d22]/95 text-cyan-100' : 'bg-white/95 text-indigo-950'
+              }`}
+            >
+              <div
+                style={{ clipPath: HOME_CLIP_SHAPES.chamferedHex }}
+                className={`flex h-10 w-10 shrink-0 items-center justify-center ${
+                  isDark ? 'bg-slate-900/90' : 'bg-indigo-100'
+                } ${accent}`}
+              >
+                <Icon className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className={`text-sm font-bold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>{title}</div>
+                <div className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-900/70'}`}>{desc}</div>
+              </div>
             </div>
           </div>
         ))}
