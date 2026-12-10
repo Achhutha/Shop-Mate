@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import gsap from 'gsap';
 import {
   ResponsiveContainer,
   AreaChart,
   Area,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -18,7 +21,6 @@ import {
   ShoppingBag,
   Package,
   Users,
-  TrendingUp,
   Download,
   ArrowUpRight,
   AlertTriangle,
@@ -31,114 +33,52 @@ import {
 } from 'lucide-react';
 import api, { errMsg } from '../../services/api';
 import useFetch from '../../hooks/useFetch';
+import { useTheme } from '../../context/ThemeContext';
 import { Spinner, ErrorBox } from '../../components/ui';
 import { money, dateFmt } from '../../utils/helpers';
+import { HomeActionButton, HOME_CLIP_SHAPES } from '../../components/home/HomeActionButton';
+import {
+  CommandPanel,
+  CommandStatTile,
+  CommandStatusBadge,
+  CommandChartTooltip,
+  hudInputCls,
+} from '../../components/CommandHUD';
 
-const PIE_COLORS = ['#8b5cf6', '#6366f1', '#ec4899', '#14b8a6', '#f59e0b', '#3b82f6'];
-
-const ORDER_BADGE_STYLES = {
-  Completed: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30',
-  Delivered: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30',
-  Pending: 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30',
-  Shipped: 'bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/30',
-  Processing: 'bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/30',
-  Confirmed: 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/30',
-  Cancelled: 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30',
-};
-
-function FulfillmentRing({ percentage, delivered, total }) {
-  const radius = 44;
-  const circumference = 2 * Math.PI * radius;
-  const clamped = Math.max(0, Math.min(100, percentage));
-  const strokeDashoffset = circumference - (clamped / 100) * circumference;
-
-  return (
-    <div className="card relative overflow-hidden border-white/10 bg-[#13152b] p-5 text-slate-100 ring-1 ring-violet-500/20">
-      <div className="pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full bg-violet-600/20 blur-2xl" />
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <span className="badge bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/30">
-            Store Health
-          </span>
-          <h3 className="mt-2 text-sm font-medium text-slate-400">Fulfillment Rate</h3>
-          <p className="mt-1 text-2xl font-bold text-white">{clamped}%</p>
-          <p className="mt-1 text-xs text-slate-400">
-            {delivered} of {total} orders delivered
-          </p>
-        </div>
-        <div className="relative flex h-28 w-28 shrink-0 items-center justify-center">
-          <svg className="h-28 w-28 -rotate-90" viewBox="0 0 110 110">
-            <defs>
-              <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#a78bfa" />
-                <stop offset="100%" stopColor="#7c3aed" />
-              </linearGradient>
-            </defs>
-            <circle
-              cx="55"
-              cy="55"
-              r={radius}
-              fill="none"
-              stroke="rgba(255,255,255,0.08)"
-              strokeWidth="10"
-            />
-            <circle
-              cx="55"
-              cy="55"
-              r={radius}
-              fill="none"
-              stroke="url(#ringGrad)"
-              strokeWidth="10"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={strokeDashoffset}
-              className="transition-all duration-700"
-            />
-          </svg>
-          <div className="absolute flex flex-col items-center">
-            <CheckCircle2 className="h-4 w-4 text-violet-400" />
-            <span className="mt-0.5 text-xs font-semibold text-slate-200">{clamped}%</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RevenueTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null;
-  const item = payload[0].payload;
-  return (
-    <div className="rounded-xl border border-white/10 bg-[#090a14]/95 px-3.5 py-2.5 text-xs shadow-xl ring-1 ring-violet-500/20 backdrop-blur">
-      <p className="font-semibold text-violet-300">{label}</p>
-      <p className="mt-1 text-sm font-bold text-white">{money(item.revenue)}</p>
-      <p className="text-slate-400">{item.orders} orders</p>
-    </div>
-  );
-}
-
-function CategoryTooltip({ active, payload }) {
-  if (!active || !payload?.length) return null;
-  const item = payload[0];
-  return (
-    <div className="rounded-xl border border-white/10 bg-[#090a14]/95 px-3 py-2 text-xs shadow-xl ring-1 ring-violet-500/20 backdrop-blur">
-      <p className="font-semibold text-white">{item.name}</p>
-      <p className="text-violet-300">{item.value} products</p>
-    </div>
-  );
-}
+const PIE_COLORS = ['#22d3ee', '#8b5cf6', '#34d399', '#f59e0b', '#f472b6', '#38bdf8'];
 
 export default function AdminDashboard() {
+  const { isDark } = useTheme();
   const { data: d, loading, error } = useFetch('/admin/stats');
   const { data: productsData } = useFetch('/admin/products');
+  const { data: ordersData } = useFetch('/admin/orders');
   const [orderSearch, setOrderSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (loading || !rootRef.current) return undefined;
+    const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    if (prefersReducedMotion) return undefined;
+
+    const ctx = gsap.context(() => {
+      gsap.from('.dash-kpi', {
+        y: 16,
+        opacity: 0,
+        duration: 0.5,
+        stagger: 0.08,
+        ease: 'power3.out',
+      });
+    }, rootRef);
+    return () => ctx.revert();
+  }, [loading]);
 
   const monthlyData = useMemo(() => {
     if (!d?.monthly?.length) return [];
     return d.monthly.map((m) => ({
       ...m,
       shortLabel: m.label.slice(2),
+      avgOrder: m.orders > 0 ? Math.round(m.revenue / m.orders) : 0,
     }));
   }, [d]);
 
@@ -150,16 +90,30 @@ export default function AdminDashboard() {
     return Math.round(((curr - prev) / prev) * 100);
   }, [d]);
 
+  const fulfillmentBreakdown = useMemo(() => {
+    const all = ordersData?.orders || d?.recent || [];
+    const completed = all.filter((o) => o.status === 'Delivered' || o.status === 'Completed').length;
+    const cancelled = all.filter((o) => o.status === 'Cancelled').length;
+    const active = Math.max(0, all.length - completed - cancelled);
+    return [
+      { name: 'Completed', count: completed, fill: '#34d399' },
+      { name: 'Active', count: active, fill: '#22d3ee' },
+      { name: 'Cancelled', count: cancelled, fill: '#f472b6' },
+    ];
+  }, [ordersData, d]);
+
   const categoryData = useMemo(() => {
     const list = productsData?.products || [];
     if (!list.length) return [];
     const counts = new Map();
     for (const p of list) {
       const catName = p.category?.name || 'Uncategorized';
-      counts.set(catName, (counts.get(catName) || 0) + 1);
+      const entry = counts.get(catName) || { name: catName, value: 0, stockValue: 0 };
+      entry.value += 1;
+      entry.stockValue += (p.finalPrice || p.price || 0) * Math.max(1, p.stock || 0);
+      counts.set(catName, entry);
     }
-    return Array.from(counts.entries())
-      .map(([name, value]) => ({ name, value }))
+    return Array.from(counts.values())
       .sort((a, b) => b.value - a.value)
       .slice(0, 6);
   }, [productsData]);
@@ -189,146 +143,115 @@ export default function AdminDashboard() {
       a.href = URL.createObjectURL(r.data);
       a.download = 'sales-report.csv';
       a.click();
+      toast.success('Sales snapshot exported');
     } catch (e) {
       toast.error(errMsg(e));
     }
   };
 
-  const statCards = [
-    {
-      title: 'Total Revenue',
-      value: money(d.revenue),
-      icon: DollarSign,
-      delta: revenueGrowth !== null ? `${revenueGrowth >= 0 ? '+' : ''}${revenueGrowth}% vs last mo` : 'Live total',
-      positive: revenueGrowth === null || revenueGrowth >= 0,
-      glow: 'from-violet-600/20 to-indigo-600/5',
-      iconBg: 'bg-violet-600/20 text-violet-300 ring-1 ring-violet-500/30',
-    },
-    {
-      title: 'Total Orders',
-      value: d.orders,
-      icon: ShoppingBag,
-      delta: `${d.pending} pending`,
-      positive: true,
-      glow: 'from-indigo-600/20 to-violet-600/5',
-      iconBg: 'bg-indigo-600/20 text-indigo-300 ring-1 ring-indigo-500/30',
-    },
-    {
-      title: 'Active Products',
-      value: d.products,
-      icon: Package,
-      delta: `${d.lowStock.length} low stock`,
-      positive: d.lowStock.length === 0,
-      glow: 'from-fuchsia-600/20 to-violet-600/5',
-      iconBg: 'bg-fuchsia-600/20 text-fuchsia-300 ring-1 ring-fuchsia-500/30',
-    },
-    {
-      title: 'Total Customers',
-      value: d.users,
-      icon: Users,
-      delta: 'Registered users',
-      positive: true,
-      glow: 'from-emerald-600/20 to-teal-600/5',
-      iconBg: 'bg-emerald-600/20 text-emerald-300 ring-1 ring-emerald-500/30',
-    },
-  ];
-
   return (
-    <div className="min-h-screen space-y-6 rounded-2xl bg-[#090a14] p-4 text-slate-100 ring-1 ring-white/10 sm:p-6">
+    <div ref={rootRef} className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-600/10 px-3 py-1 text-xs font-medium text-violet-300">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Shop-Mate Analytics</span>
-          </div>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-            Admin Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Real-time store revenue, fulfillment health, and inventory overview.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            to="/admin/products/new"
-            className="btn border border-white/10 bg-white/5 text-slate-200 hover:bg-white/10"
-          >
-            <Plus className="h-4 w-4 text-violet-400" />
-            <span>Add Product</span>
-          </Link>
-          <button
-            type="button"
-            onClick={exportCsv}
-            className="btn-primary shadow-lg shadow-violet-600/25 ring-1 ring-violet-400/30"
-          >
-            <Download className="h-4 w-4" />
-            <span>Export Sales CSV</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Store Performance Metrics Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        {statCards.map((item) => {
-          const Icon = item.icon;
-          return (
-            <div
-              key={item.title}
-              className="card relative overflow-hidden border-white/10 bg-[#13152b] p-5 text-slate-100 ring-1 ring-violet-500/15 transition hover:ring-violet-500/40"
-            >
-              <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${item.glow} opacity-60`} />
-              <div className="relative flex items-start justify-between">
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                    {item.title}
-                  </p>
-                  <p className="mt-2 text-2xl font-bold text-white">{item.value}</p>
-                </div>
-                <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${item.iconBg}`}>
-                  <Icon className="h-5 w-5" />
-                </div>
-              </div>
-              <div className="relative mt-4 flex items-center gap-1.5">
-                <span
-                  className={`badge inline-flex items-center gap-1 ${
-                    item.positive
-                      ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                      : 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                  }`}
-                >
-                  <TrendingUp className="h-3 w-3" />
-                  {item.delta}
-                </span>
-              </div>
+      <CommandPanel variant="cyan" isDark={isDark} innerClassName="p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-cyan-400">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Command Telemetry Overview</span>
             </div>
-          );
-        })}
+            <h1 className={`mt-1 text-2xl font-extrabold tracking-tight sm:text-3xl ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+              Admin Dashboard
+            </h1>
+            <p className={`mt-1 text-xs sm:text-sm ${isDark ? 'text-violet-200/80' : 'text-indigo-700/80'}`}>
+              Real-time revenue velocity, fulfillment health, and category share analytics.
+            </p>
+          </div>
 
-        <FulfillmentRing
-          percentage={fulfillmentRate}
-          delivered={d.delivered}
-          total={d.orders}
-        />
+          <div className="flex flex-wrap items-center gap-3">
+            <HomeActionButton to="/admin/products/new" shape="angledRight" variant="violet" size="sm" isDark={isDark}>
+              <Plus className="h-4 w-4" />
+              <span>Deploy Product</span>
+            </HomeActionButton>
+            <HomeActionButton type="button" onClick={exportCsv} shape="chamferedHex" variant="emerald" size="sm" isDark={isDark}>
+              <Download className="h-4 w-4" />
+              <span>Export Snapshot</span>
+            </HomeActionButton>
+          </div>
+        </div>
+      </CommandPanel>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="dash-kpi">
+          <CommandStatTile
+            label="Total Revenue"
+            value={money(d.revenue)}
+            sub={revenueGrowth !== null ? `${revenueGrowth >= 0 ? '+' : ''}${revenueGrowth}% vs last mo` : 'Live total'}
+            icon={DollarSign}
+            variant="cyan"
+            isDark={isDark}
+          />
+        </div>
+        <div className="dash-kpi">
+          <CommandStatTile
+            label="Total Orders"
+            value={d.orders}
+            sub={`${d.pending} pending`}
+            icon={ShoppingBag}
+            variant="violet"
+            isDark={isDark}
+          />
+        </div>
+        <div className="dash-kpi">
+          <CommandStatTile
+            label="Active Products"
+            value={d.products}
+            sub={`${d.lowStock.length} low stock`}
+            icon={Package}
+            variant={d.lowStock.length > 0 ? 'amber' : 'emerald'}
+            isDark={isDark}
+          />
+        </div>
+        <div className="dash-kpi">
+          <CommandStatTile
+            label="Total Customers"
+            value={d.users}
+            sub="Registered operators"
+            icon={Users}
+            variant="emerald"
+            isDark={isDark}
+          />
+        </div>
+        <div className="dash-kpi">
+          <CommandStatTile
+            label="Fulfillment Rate"
+            value={`${fulfillmentRate}%`}
+            sub={`${d.delivered} of ${d.orders} delivered`}
+            icon={CheckCircle2}
+            variant="rose"
+            isDark={isDark}
+          />
+        </div>
       </div>
 
-      {/* Charts Row */}
+      {/* 3 Interactive Recharts Graphs */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Sales & Revenue Trends AreaChart */}
-        <div className="card border-white/10 bg-[#13152b] p-5 text-slate-100 ring-1 ring-violet-500/20 lg:col-span-2">
+        {/* 1) Revenue & Order Value Trend Chart */}
+        <CommandPanel variant="cyan" isDark={isDark} className="lg:col-span-2" innerClassName="p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-semibold text-white">Sales & Revenue Trends</h2>
-              <p className="text-xs text-slate-400">Monthly revenue performance (last 12 months)</p>
+              <h2 className={`text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+                Revenue &amp; Order Value Trend
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-700/80'}`}>
+                Monthly revenue &amp; average order value (last 12 months)
+              </p>
             </div>
-            <span className="badge bg-violet-600/20 text-violet-300 ring-1 ring-violet-500/30">
-              {monthlyData.length} months tracked
-            </span>
+            <CommandStatusBadge value={`${monthlyData.length} Months`} isDark={isDark} />
           </div>
 
           {monthlyData.length === 0 ? (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-white/10 text-sm text-slate-400">
+            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-cyan-400/20 text-sm opacity-70">
               No sales data recorded yet.
             </div>
           ) : (
@@ -336,56 +259,107 @@ export default function AdminDashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={monthlyData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                   <defs>
-                    <linearGradient id="violetRevenueFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.45} />
-                      <stop offset="95%" stopColor="#7c3aed" stopOpacity={0.02} />
+                    <linearGradient id="cmdRevFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#22d3ee" stopOpacity={0.45} />
+                      <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
-                  <XAxis
-                    dataKey="shortLabel"
-                    stroke="#94a3b8"
-                    fontSize={12}
-                    tickLine={false}
-                    axisLine={false}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? 'rgba(34,211,238,0.1)' : 'rgba(99,102,241,0.12)'} vertical={false} />
+                  <XAxis dataKey="shortLabel" stroke={isDark ? '#a5f3fc' : '#312e81'} fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis
-                    stroke="#94a3b8"
-                    fontSize={12}
+                    stroke={isDark ? '#c4b5fd' : '#4338ca'}
+                    fontSize={11}
                     tickLine={false}
                     axisLine={false}
                     tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)}
                   />
-                  <Tooltip content={<RevenueTooltip />} />
+                  <Tooltip content={<CommandChartTooltip formatter={(v) => money(v)} />} />
                   <Area
                     type="monotone"
                     dataKey="revenue"
-                    stroke="#8b5cf6"
+                    name="Revenue"
+                    stroke="#22d3ee"
                     strokeWidth={2.5}
                     fillOpacity={1}
-                    fill="url(#violetRevenueFill)"
-                    activeDot={{ r: 5, fill: '#a78bfa', stroke: '#090a14', strokeWidth: 2 }}
+                    fill="url(#cmdRevFill)"
+                    activeDot={{ r: 5, fill: '#22d3ee', stroke: '#060712', strokeWidth: 2 }}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="avgOrder"
+                    name="Avg Order"
+                    stroke="#a78bfa"
+                    strokeWidth={2}
+                    fillOpacity={0}
                   />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           )}
-        </div>
+        </CommandPanel>
 
-        {/* Category Distribution Donut Chart */}
-        <div className="card border-white/10 bg-[#13152b] p-5 text-slate-100 ring-1 ring-violet-500/20">
-          <div className="mb-4">
-            <h2 className="text-base font-semibold text-white">Catalog by Category</h2>
-            <p className="text-xs text-slate-400">Product distribution across top categories</p>
+        {/* 2) Order Fulfillment Breakdown */}
+        <CommandPanel variant="emerald" isDark={isDark} innerClassName="p-5 flex flex-col justify-between">
+          <div>
+            <h2 className={`text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+              Order Fulfillment Breakdown
+            </h2>
+            <p className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-700/80'}`}>
+              Completed vs. Active vs. Cancelled dispatches
+            </p>
+          </div>
+
+          <div className="my-3 h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={fulfillmentBreakdown} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <XAxis dataKey="name" stroke={isDark ? '#a5f3fc' : '#312e81'} fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke={isDark ? '#c4b5fd' : '#4338ca'} fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip content={<CommandChartTooltip />} />
+                <Bar dataKey="count" name="Orders" radius={[6, 6, 0, 0]}>
+                  {fulfillmentBreakdown.map((entry) => (
+                    <Cell key={entry.name} fill={entry.fill} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 text-center text-xs">
+            {fulfillmentBreakdown.map((b) => (
+              <div
+                key={b.name}
+                className={`rounded-lg border px-2 py-1.5 ${
+                  isDark ? 'border-cyan-400/15 bg-slate-900/60' : 'border-indigo-200 bg-indigo-50/70'
+                }`}
+              >
+                <div className="text-[10px] uppercase opacity-75">{b.name}</div>
+                <div className="font-extrabold" style={{ color: b.fill }}>{b.count}</div>
+              </div>
+            ))}
+          </div>
+        </CommandPanel>
+      </div>
+
+      {/* 3) Category Revenue & Deal Share + Recent Orders + Low Stock */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        {/* Category Share Chart */}
+        <CommandPanel variant="violet" isDark={isDark} innerClassName="p-5">
+          <div className="mb-3">
+            <h2 className={`text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+              Category Revenue &amp; Deal Share
+            </h2>
+            <p className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-700/80'}`}>
+              Product count &amp; inventory share across top categories
+            </p>
           </div>
 
           {categoryData.length === 0 ? (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-white/10 text-sm text-slate-400">
-              No category data available.
+            <div className="flex h-56 items-center justify-center rounded-xl border border-dashed border-cyan-400/20 text-sm opacity-70">
+              No category telemetry yet.
             </div>
           ) : (
             <>
-              <div className="h-52 w-full">
+              <div className="h-48 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
@@ -394,8 +368,8 @@ export default function AdminDashboard() {
                       nameKey="name"
                       cx="50%"
                       cy="50%"
-                      innerRadius={52}
-                      outerRadius={78}
+                      innerRadius={48}
+                      outerRadius={74}
                       paddingAngle={4}
                       stroke="none"
                     >
@@ -403,7 +377,7 @@ export default function AdminDashboard() {
                         <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                       ))}
                     </Pie>
-                    <Tooltip content={<CategoryTooltip />} />
+                    <Tooltip content={<CommandChartTooltip />} />
                   </PieChart>
                 </ResponsiveContainer>
               </div>
@@ -411,50 +385,45 @@ export default function AdminDashboard() {
                 {categoryData.map((entry, idx) => (
                   <div
                     key={entry.name}
-                    className="flex items-center justify-between rounded-lg border border-white/5 bg-white/[0.03] px-2.5 py-1.5 text-xs"
+                    className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs ${
+                      isDark ? 'border-cyan-400/15 bg-slate-900/60' : 'border-indigo-200 bg-indigo-50/70'
+                    }`}
                   >
-                    <span className="flex items-center gap-2 truncate text-slate-300">
-                      <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
-                      />
+                    <span className="flex items-center gap-1.5 truncate">
+                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }} />
                       <span className="truncate">{entry.name}</span>
                     </span>
-                    <span className="font-semibold text-white">{entry.value}</span>
+                    <span className="font-bold">{entry.value}</span>
                   </div>
                 ))}
               </div>
             </>
           )}
-        </div>
-      </div>
+        </CommandPanel>
 
-      {/* Recent Orders & Low Stock Grid */}
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-        {/* Recent Orders Table */}
-        <div className="card border-white/10 bg-[#13152b] p-5 text-slate-100 ring-1 ring-violet-500/20 xl:col-span-2">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-base font-semibold text-white">Recent Orders</h2>
-              <p className="text-xs text-slate-400">Latest customer transactions and fulfillment status</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
+        {/* Recent Orders */}
+        <CommandPanel variant="cyan" isDark={isDark} innerClassName="p-5">
+          <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className={`text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+              Recent Orders
+            </h2>
+            <div className="flex flex-wrap gap-2">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-cyan-400" />
                 <input
                   value={orderSearch}
                   onChange={(e) => setOrderSearch(e.target.value)}
-                  placeholder="Filter by ID or customer..."
-                  className="input h-9 w-48 border-white/10 bg-[#090a14] pl-8 text-xs text-white placeholder-slate-500"
+                  placeholder="ID or customer..."
+                  className={hudInputCls(isDark, 'h-8 w-36 pl-8 text-xs')}
                 />
               </div>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="input h-9 w-auto border-white/10 bg-[#090a14] text-xs text-slate-200"
+                className={hudInputCls(isDark, 'h-8 w-auto text-xs')}
                 aria-label="Filter order status"
               >
-                <option value="All">All Statuses</option>
+                <option value="All">All</option>
                 <option value="Pending">Pending</option>
                 <option value="Confirmed">Confirmed</option>
                 <option value="Processing">Processing</option>
@@ -465,109 +434,86 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="border-b border-white/10">
-                  <th className="th text-slate-400">Order</th>
-                  <th className="th text-slate-400">Customer</th>
-                  <th className="th text-slate-400">Date</th>
-                  <th className="th text-slate-400">Amount</th>
-                  <th className="th text-slate-400">Status</th>
-                  <th className="th text-right text-slate-400">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {filteredOrders.map((o) => {
-                  const badgeStyle =
-                    ORDER_BADGE_STYLES[o.status] ||
-                    'bg-slate-500/15 text-slate-300 ring-1 ring-slate-500/30';
-                  return (
-                    <tr key={o._id} className="transition hover:bg-white/[0.03]">
-                      <td className="td font-mono text-xs font-semibold text-violet-300">
-                        #{o._id.slice(-6).toUpperCase()}
-                      </td>
-                      <td className="td text-slate-200">{o.user?.name || 'Guest'}</td>
-                      <td className="td text-xs text-slate-400">{dateFmt(o.createdAt)}</td>
-                      <td className="td font-semibold text-white">{money(o.total)}</td>
-                      <td className="td">
-                        <span className={`badge ${badgeStyle}`}>{o.status}</span>
-                      </td>
-                      <td className="td text-right">
-                        <Link
-                          to="/admin/orders"
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:border-violet-500/40 hover:bg-violet-600/20 hover:text-white"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          <span>Manage</span>
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-                {filteredOrders.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="td py-8 text-center text-slate-400">
-                      No matching orders found.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+          <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+            {filteredOrders.map((o) => (
+              <div
+                key={o._id}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs ${
+                  isDark ? 'border-cyan-400/15 bg-slate-900/60' : 'border-indigo-200 bg-indigo-50/50'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="font-mono font-bold text-cyan-400">#{o._id.slice(-6).toUpperCase()}</div>
+                  <div className="truncate opacity-80">{o.user?.name || 'Guest'} · {dateFmt(o.createdAt)}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-bold">{money(o.total)}</span>
+                  <CommandStatusBadge value={o.status} isDark={isDark} />
+                  <Link
+                    to="/admin/orders"
+                    style={{ clipPath: HOME_CLIP_SHAPES.skewTrigger }}
+                    className="border border-cyan-400/35 bg-cyan-500/10 p-1.5 text-cyan-300 hover:bg-cyan-500/20"
+                    title="Manage Order"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              </div>
+            ))}
+            {filteredOrders.length === 0 && (
+              <p className="py-8 text-center text-xs opacity-70">No matching orders found.</p>
+            )}
           </div>
-        </div>
+        </CommandPanel>
 
-        {/* Low-Stock Inventory Alerts */}
-        <div className="card border-white/10 bg-[#13152b] p-5 text-slate-100 ring-1 ring-violet-500/20">
-          <div className="mb-4 flex items-center justify-between">
+        {/* Low-Stock Alerts */}
+        <CommandPanel variant="amber" isDark={isDark} innerClassName="p-5">
+          <div className="mb-3 flex items-center justify-between">
             <div>
-              <h2 className="text-base font-semibold text-white">Low-Stock Alerts</h2>
-              <p className="text-xs text-slate-400">Products with 5 or fewer units left</p>
+              <h2 className={`text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+                Low-Stock Alerts
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-700/80'}`}>
+                5 or fewer units remaining
+              </p>
             </div>
-            <span className="badge bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30">
-              {d.lowStock.length} items
-            </span>
+            <CommandStatusBadge value={`${d.lowStock.length} Items`} isDark={isDark} />
           </div>
 
           {d.lowStock.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 py-10 text-center">
+            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-emerald-400/25 py-10 text-center">
               <CheckCircle2 className="h-8 w-8 text-emerald-400" />
-              <p className="mt-2 text-sm font-medium text-slate-200">Inventory healthy</p>
-              <p className="text-xs text-slate-400">All products are well stocked.</p>
+              <p className="mt-2 text-sm font-bold text-emerald-300">Inventory Nominal</p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
               {d.lowStock.map((p) => (
                 <Link
                   key={p._id}
                   to={`/admin/products/${p._id}/edit`}
-                  className="flex items-center justify-between rounded-xl border border-white/5 bg-white/[0.03] px-3.5 py-2.5 transition hover:border-violet-500/40 hover:bg-violet-600/10"
+                  className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-xs transition ${
+                    isDark
+                      ? 'border-cyan-400/15 bg-slate-900/60 hover:border-cyan-400/45'
+                      : 'border-indigo-200 bg-indigo-50/50 hover:border-indigo-400'
+                  }`}
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="flex min-w-0 items-center gap-2">
                     {p.stock === 0 ? (
                       <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
                     ) : (
                       <Clock className="h-4 w-4 shrink-0 text-amber-400" />
                     )}
-                    <span className="truncate text-sm font-medium text-slate-200">{p.name}</span>
+                    <span className="truncate font-semibold">{p.name}</span>
                   </div>
-                  <div className="ml-3 flex shrink-0 items-center gap-2">
-                    <span
-                      className={`badge ${
-                        p.stock === 0
-                          ? 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30'
-                          : 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                      }`}
-                    >
-                      {p.stock === 0 ? 'Out of stock' : `${p.stock} left`}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-slate-400" />
+                  <div className="ml-2 flex shrink-0 items-center gap-2">
+                    <CommandStatusBadge value={p.stock === 0 ? 'Blocked' : `${p.stock} Left`} isDark={isDark} />
+                    <ArrowUpRight className="h-3.5 w-3.5 opacity-70" />
                   </div>
                 </Link>
               ))}
             </div>
           )}
-        </div>
+        </CommandPanel>
       </div>
     </div>
   );

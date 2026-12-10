@@ -76,9 +76,12 @@ export function HomeActionButton({
   size = 'md',
   isDark = true,
   active = false,
+  disabled = false,
+  fullWidth = false,
   className = '',
   type = 'button',
   ariaLabel,
+  title,
 }) {
   const clip = HOME_CLIP_SHAPES[shape] || HOME_CLIP_SHAPES.notchedCorner;
   const palette = VARIANT_STYLES[variant] || VARIANT_STYLES.cyan;
@@ -92,35 +95,46 @@ export function HomeActionButton({
 
   const innerContent = (
     <motion.span
-      whileHover={{ y: -2 }}
-      whileTap={{ scale: 0.965 }}
-      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+      whileHover={disabled ? undefined : { y: -2 }}
+      whileTap={disabled ? undefined : { scale: 0.965 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
       style={{ clipPath: clip }}
-      className={`group relative inline-flex items-center justify-center bg-gradient-to-r ${palette.rim} p-[1.5px] transition-all duration-[450ms] ${palette.glow} ${
-        active ? 'drop-shadow-[0_0_18px_rgba(34,211,238,0.5)]' : ''
+      className={`group relative inline-flex items-center justify-center bg-gradient-to-r ${palette.rim} p-[1.5px] transition-all duration-[450ms] ${
+        disabled ? 'opacity-45 cursor-not-allowed' : palette.glow
+      } ${active ? 'drop-shadow-[0_0_18px_rgba(34,211,238,0.5)]' : ''} ${
+        fullWidth ? 'w-full' : ''
       } ${className}`}
     >
       <span
         style={{ clipPath: clip }}
-        className={`relative inline-flex items-center justify-center gap-2 overflow-hidden font-semibold uppercase transition-colors duration-[450ms] ${sizeClasses} ${
+        className={`relative inline-flex items-center justify-center gap-2 overflow-hidden font-semibold uppercase transition-colors duration-[450ms] ${
+          fullWidth ? 'w-full' : ''
+        } ${sizeClasses} ${
           isDark
             ? `${active ? 'bg-[#102242]' : palette.bg} ${palette.text}`
             : `${active ? 'bg-cyan-100' : palette.lightBg} ${palette.lightText}`
         }`}
       >
         {/* Light-sweep hover sheen */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-cyan-200/30 to-transparent transition-transform duration-[650ms] ease-out group-hover:translate-x-full"
-        />
-        <span className="relative z-10 inline-flex items-center gap-2">{children}</span>
+        {!disabled && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-cyan-200/30 to-transparent transition-transform duration-[600ms] ease-out group-hover:translate-x-full"
+          />
+        )}
+        <span className="relative z-10 inline-flex items-center justify-center gap-2">{children}</span>
       </span>
     </motion.span>
   );
 
-  if (to) {
+  if (to && !disabled) {
     return (
-      <Link to={to} aria-label={ariaLabel} className="inline-block focus:outline-none">
+      <Link
+        to={to}
+        aria-label={ariaLabel}
+        title={title}
+        className={`${fullWidth ? 'block w-full' : 'inline-block'} focus:outline-none`}
+      >
         {innerContent}
       </Link>
     );
@@ -129,9 +143,11 @@ export function HomeActionButton({
   return (
     <button
       type={type}
-      onClick={onClick}
+      disabled={disabled}
+      onClick={disabled ? undefined : onClick}
       aria-label={ariaLabel}
-      className="inline-block focus:outline-none"
+      title={title}
+      className={`${fullWidth ? 'block w-full' : 'inline-block'} focus:outline-none`}
     >
       {innerContent}
     </button>
