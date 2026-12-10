@@ -23,8 +23,9 @@ import {
   X,
   Truck,
   Sparkles,
+  ShieldAlert,
 } from 'lucide-react';
-import api, { errMsg } from '../../services/api';
+import api, { errMsg, getAiOrderRisk } from '../../services/api';
 import useFetch from '../../hooks/useFetch';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -335,9 +336,17 @@ export function AdminOrders() {
   const [status, setStatus] = useState('');
   const [payment, setPayment] = useState('');
   const { data, loading, reload } = useFetch('/admin/orders', { q, status, payment });
+  const { data: riskData } = useFetch('/ai/order-risk');
   const [sel, setSel] = useState(null);
 
   const orders = data?.orders || [];
+  const riskMap = useMemo(() => {
+    const m = new Map();
+    for (const r of riskData?.orders || []) {
+      if (r.orderId) m.set(String(r.orderId), r);
+    }
+    return m;
+  }, [riskData]);
 
   const update = async (id, body) => {
     try {
@@ -411,6 +420,24 @@ export function AdminOrders() {
         cell: ({ row }) => <Badge v={row.original.status} />,
       },
       {
+        id: 'risk',
+        header: 'AI Risk Radar',
+        enableSorting: false,
+        cell: ({ row }) => {
+          const r = riskMap.get(String(row.original._id));
+          if (!r) return <span className="text-xs opacity-50">—</span>;
+          const badgeVal = r.riskTier === 'High' ? 'Blocked' : r.riskTier === 'Elevated' ? 'Pending' : 'Active';
+          return (
+            <div className="space-y-0.5" title={(r.reasonCodes || []).join(', ')}>
+              <CommandStatusBadge value={`${r.riskTier} (${r.riskScore})`} isDark={isDark} className={badgeVal === 'Blocked' ? 'border-rose-400/60 text-rose-200' : badgeVal === 'Pending' ? 'border-amber-400/60 text-amber-200' : 'border-emerald-400/60 text-emerald-200'} />
+              <div className="max-w-[140px] truncate font-mono text-[10px] opacity-70">
+                {(r.reasonCodes || [])[0] || 'NORMAL_BASELINE'}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
         id: 'actions',
         header: 'Inspector',
         enableSorting: false,
@@ -429,7 +456,7 @@ export function AdminOrders() {
         ),
       },
     ],
-    [isDark] // eslint-disable-line react-hooks/exhaustive-deps
+    [isDark, riskMap] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   return (
@@ -442,6 +469,14 @@ export function AdminOrders() {
         <h1 className={`mt-1 text-2xl font-extrabold sm:text-3xl ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
           Orders ({orders.length})
         </h1>
+        {riskData?.radar && (
+          <div className="mt-4 grid gap-3 sm:grid-cols-4">
+            <CommandStatTile label="High Risk" value={riskData.radar.highRiskCount} icon={ShieldAlert} variant="rose" isDark={isDark} />
+            <CommandStatTile label="Elevated Risk" value={riskData.radar.elevatedRiskCount} icon={Sparkles} variant="amber" isDark={isDark} />
+            <CommandStatTile label="Cancel Rate" value={`${riskData.radar.cancellationRatePercent}%`} icon={ClipboardList} variant="violet" isDark={isDark} />
+            <CommandStatTile label="COD Share" value={`${riskData.radar.codSharePercent}%`} icon={Truck} variant="cyan" isDark={isDark} />
+          </div>
+        )}
       </CommandPanel>
 
       {/* Order Status & Ticket Value Chart */}

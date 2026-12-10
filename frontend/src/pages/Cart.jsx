@@ -29,7 +29,7 @@ import {
   Minus,
   Plus,
 } from 'lucide-react';
-import api, { errMsg, imgUrl, onImgError } from '../services/api';
+import api, { errMsg, imgUrl, onImgError, runAiCartRescue } from '../services/api';
 import useFetch from '../hooks/useFetch';
 import { useShop } from '../context/ShopContext';
 import { useAuth } from '../context/AuthContext';
@@ -51,7 +51,7 @@ const PROMO_VAULT_PRESETS = [
 ];
 
 export default function Cart() {
-  const { cart, setQty, removeFromCart } = useShop();
+  const { cart, setQty, removeFromCart, addToCart } = useShop();
   const { user } = useAuth();
   const { isDark } = useTheme();
   const nav = useNavigate();
@@ -64,6 +64,7 @@ export default function Cart() {
   const [code, setCode] = useState('');
   const [applied, setApplied] = useState('');
   const [applying, setApplying] = useState(false);
+  const [rescue, setRescue] = useState(null);
 
   const prevUnlockedRef = useRef(false);
 
@@ -97,6 +98,25 @@ export default function Cart() {
       cancelled = true;
     };
   }, [cart, applied]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!cart.length) {
+      setRescue(null);
+      return;
+    }
+    let cancelled = false;
+    runAiCartRescue({
+      items: cart.map((i) => ({ productId: i.product._id, qty: i.qty })),
+      couponCode: applied || undefined,
+    })
+      .then((res) => {
+        if (!cancelled) setRescue(res);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [cart, applied]);
 
   const mrp = useMemo(
     () => cart.reduce((s, i) => s + (i.product.price || 0) * i.qty, 0),
@@ -431,6 +451,96 @@ export default function Cart() {
               );
             })}
           </AnimatePresence>
+
+          {/* AI ₹999 Free-Shipping & Cart Rescue */}
+          {rescue && (
+            <CommandPanel variant="amber" isDark={isDark} innerClassName="p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-amber-300">
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>AI Free-Shipping &amp; Cart Rescue</span>
+                  </div>
+                  <h3 className={`mt-0.5 text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+                    {rescue.freeShippingUnlocked
+                      ? `Free ₹${rescue.shippingCharge} Shipping Unlocked`
+                      : `Bridge ${money(rescue.amountToFreeShipping)} to Unlock Free ₹${rescue.shippingCharge} Shipping`}
+                  </h3>
+                </div>
+                {rescue.bestCoupon && !applied && (
+                  <HomeActionButton
+                    type="button"
+                    shape="skewTrigger"
+                    variant="emerald"
+                    size="xs"
+                    isDark={isDark}
+                    onClick={() => applyPromoCode(rescue.bestCoupon.code)}
+                  >
+                    <span>Apply {rescue.bestCoupon.code} ({rescue.bestCoupon.percent}% Off)</span>
+                  </HomeActionButton>
+                )}
+              </div>
+
+              {rescue.warnings?.length > 0 && (
+                <div className="space-y-1.5">
+                  {rescue.warnings.map((w, idx) => (
+                    <div
+                      key={idx}
+                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                        isDark ? 'border-amber-400/30 bg-amber-500/10 text-amber-200' : 'border-amber-300 bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <span>{w}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {rescue.recommendations?.length > 0 && (
+                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                  {rescue.recommendations.map((p) => (
+                    <div
+                      key={p._id}
+                      className={`flex items-center justify-between gap-3 rounded-xl border p-2.5 text-xs ${
+                        isDark ? 'border-cyan-400/20 bg-slate-900/75' : 'border-indigo-200 bg-indigo-50/70'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <img
+                          src={imgUrl(p.images?.[0])}
+                          onError={onImgError}
+                          alt={p.name}
+                          className="h-11 w-11 shrink-0 rounded-lg border border-cyan-400/20 object-contain p-0.5"
+                        />
+                        <div className="min-w-0">
+                          <Link
+                            to={`/product/${p.slug || p._id}`}
+                            className={`line-clamp-1 font-bold hover:text-cyan-300 ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}
+                          >
+                            {p.name}
+                          </Link>
+                          <div className="font-bold text-emerald-400">{money(p.finalPrice || p.price)}</div>
+                          <div className="truncate text-[10px] opacity-75">{p.reason}</div>
+                        </div>
+                      </div>
+                      <HomeActionButton
+                        type="button"
+                        shape="skewTrigger"
+                        variant="amber"
+                        size="xs"
+                        isDark={isDark}
+                        onClick={() => addToCart(p, 1)}
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Bridge</span>
+                      </HomeActionButton>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CommandPanel>
+          )}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-20 lg:h-fit">

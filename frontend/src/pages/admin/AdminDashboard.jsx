@@ -8,6 +8,8 @@ import {
   Area,
   BarChart,
   Bar,
+  ComposedChart,
+  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -30,8 +32,10 @@ import {
   Sparkles,
   CheckCircle2,
   Clock,
+  Terminal,
+  Send,
 } from 'lucide-react';
-import api, { errMsg } from '../../services/api';
+import api, { errMsg, runAiAdminQuery } from '../../services/api';
 import useFetch from '../../hooks/useFetch';
 import { useTheme } from '../../context/ThemeContext';
 import { Spinner, ErrorBox } from '../../components/ui';
@@ -50,10 +54,14 @@ const PIE_COLORS = ['#22d3ee', '#8b5cf6', '#34d399', '#f59e0b', '#f472b6', '#38b
 export default function AdminDashboard() {
   const { isDark } = useTheme();
   const { data: d, loading, error } = useFetch('/admin/stats');
+  const { data: analytics } = useFetch('/admin/analytics');
   const { data: productsData } = useFetch('/admin/products');
   const { data: ordersData } = useFetch('/admin/orders');
   const [orderSearch, setOrderSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [cmdPrompt, setCmdPrompt] = useState('');
+  const [cmdLoading, setCmdLoading] = useState(false);
+  const [cmdResult, setCmdResult] = useState(null);
   const rootRef = useRef(null);
 
   useEffect(() => {
@@ -130,6 +138,44 @@ export default function AdminDashboard() {
       return matchesStatus && matchesQuery;
     });
   }, [d, orderSearch, statusFilter]);
+
+  const demandChartData = useMemo(() => {
+    const list = analytics?.demandVsStock || [];
+    return list.slice(0, 8).map((item) => ({
+      name: item.name.length > 14 ? `${item.name.slice(0, 14)}…` : item.name,
+      stock: item.availableStock ?? item.stock,
+      sold: item.sold || 0,
+      pressureStatus: item.pressureStatus,
+    }));
+  }, [analytics]);
+
+  const categoryPerfData = useMemo(() => {
+    const list = analytics?.categoryPerformance || [];
+    return list.slice(0, 8).map((c) => ({
+      name: c.name.length > 12 ? `${c.name.slice(0, 12)}…` : c.name,
+      revenue: c.revenue || 0,
+      unitsSold: c.unitsSold || 0,
+      skus: c.activeSkuCount || 0,
+    }));
+  }, [analytics]);
+
+  const executeAdminQuery = async (text) => {
+    const q = (text ?? cmdPrompt).trim();
+    if (q.length < 2) {
+      toast.info('Enter a command query (at least 2 characters)');
+      return;
+    }
+    setCmdPrompt(q);
+    setCmdLoading(true);
+    try {
+      const res = await runAiAdminQuery({ prompt: q });
+      setCmdResult(res);
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setCmdLoading(false);
+    }
+  };
 
   if (loading) return <Spinner />;
   if (error) return <ErrorBox msg={error} />;
@@ -511,6 +557,163 @@ export default function AdminDashboard() {
                   </div>
                 </Link>
               ))}
+            </div>
+          )}
+        </CommandPanel>
+      </div>
+
+      {/* AI Command Query Console */}
+      <CommandPanel variant="violet" isDark={isDark} innerClassName="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-violet-300">
+              <Terminal className="h-3.5 w-3.5 text-cyan-400" />
+              <span>AI Command Query Console</span>
+            </div>
+            <h2 className={`mt-1 text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+              Natural-Language Read-Only Store Intelligence
+            </h2>
+          </div>
+          {cmdResult && (
+            <CommandStatusBadge
+              value={`${cmdResult.mode === 'ai' ? 'AI' : 'Heuristic'} · ${cmdResult.count} ${cmdResult.resource}`}
+              isDark={isDark}
+            />
+          )}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            executeAdminQuery(cmdPrompt);
+          }}
+          className="mt-4 flex flex-col gap-2.5 sm:flex-row"
+        >
+          <input
+            value={cmdPrompt}
+            onChange={(e) => setCmdPrompt(e.target.value)}
+            placeholder="Ask e.g. 'Show low stock items under ₹1500' or 'Cancelled orders this month'..."
+            className={hudInputCls(isDark, 'flex-1')}
+          />
+          <HomeActionButton type="submit" disabled={cmdLoading} shape="angledRight" variant="cyan" size="sm" isDark={isDark}>
+            <Send className="h-3.5 w-3.5" />
+            <span>{cmdLoading ? 'Querying...' : 'Run Command'}</span>
+          </HomeActionButton>
+        </form>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          {[
+            'Show low stock items under ₹1500',
+            'Cancelled orders this month',
+            'Products with highest discount',
+            'Active coupons',
+          ].map((chip) => (
+            <HomeActionButton
+              key={chip}
+              type="button"
+              shape="skewTrigger"
+              variant="violet"
+              size="xs"
+              isDark={isDark}
+              onClick={() => executeAdminQuery(chip)}
+            >
+              <span>{chip}</span>
+            </HomeActionButton>
+          ))}
+        </div>
+
+        {cmdResult && (
+          <div className="mt-4 space-y-2 border-t border-cyan-400/20 pt-3">
+            <p className={`text-xs font-semibold ${isDark ? 'text-cyan-200' : 'text-indigo-900'}`}>
+              {cmdResult.summary}
+            </p>
+            {cmdResult.records?.length > 0 && (
+              <div className="grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+                {cmdResult.records.slice(0, 12).map((rec, idx) => (
+                  <div
+                    key={rec._id || idx}
+                    className={`rounded-lg border px-3 py-2 text-xs ${
+                      isDark ? 'border-cyan-400/20 bg-slate-900/70' : 'border-indigo-200 bg-indigo-50/70'
+                    }`}
+                  >
+                    <div className="truncate font-bold text-cyan-300">
+                      {rec.name || rec.code || rec.customer || `#${String(rec._id || idx).slice(-6)}`}
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center justify-between gap-1 opacity-85">
+                      {rec.finalPrice !== undefined && <span>{money(rec.finalPrice)} · Stock: {rec.stock}</span>}
+                      {rec.total !== undefined && <span>{money(rec.total)} · {rec.status}</span>}
+                      {rec.percent !== undefined && <span>{rec.percent}% off · Min {money(rec.minOrder || 0)}</span>}
+                      {rec.email && rec.total === undefined && <span className="truncate">{rec.email}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </CommandPanel>
+
+      {/* Demand vs Stock Pressure Matrix & Category Revenue Breakdown */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <CommandPanel variant="amber" isDark={isDark} innerClassName="p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className={`text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+                Demand vs. Stock Pressure Matrix
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-700/80'}`}>
+                Available inventory vs. units sold across top SKUs
+              </p>
+            </div>
+            <CommandStatusBadge value={`${demandChartData.length} SKUs`} isDark={isDark} />
+          </div>
+          {demandChartData.length === 0 ? (
+            <div className="flex h-60 items-center justify-center rounded-xl border border-dashed border-cyan-400/20 text-sm opacity-70">
+              No product demand telemetry yet.
+            </div>
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <ComposedChart data={demandChartData} margin={{ top: 10, right: 12, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? 'rgba(34,211,238,0.1)' : 'rgba(99,102,241,0.12)'} vertical={false} />
+                  <XAxis dataKey="name" stroke={isDark ? '#a5f3fc' : '#312e81'} fontSize={10} tickLine={false} axisLine={false} />
+                  <YAxis stroke={isDark ? '#c4b5fd' : '#4338ca'} fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip content={<CommandChartTooltip />} />
+                  <Bar dataKey="stock" name="Available Stock" fill="#22d3ee" radius={[6, 6, 0, 0]} />
+                  <Line type="monotone" dataKey="sold" name="Units Sold" stroke="#fbbf24" strokeWidth={2.5} dot={{ r: 4, fill: '#fbbf24' }} />
+                </ComposedChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CommandPanel>
+
+        <CommandPanel variant="emerald" isDark={isDark} innerClassName="p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className={`text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+                Category Revenue &amp; Velocity Breakdown
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-700/80'}`}>
+                Live revenue &amp; unit throughput grouped by category
+              </p>
+            </div>
+            <CommandStatusBadge value={`${categoryPerfData.length} Categories`} isDark={isDark} />
+          </div>
+          {categoryPerfData.length === 0 ? (
+            <div className="flex h-60 items-center justify-center rounded-xl border border-dashed border-cyan-400/20 text-sm opacity-70">
+              No category revenue telemetry yet.
+            </div>
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={categoryPerfData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? 'rgba(34,211,238,0.1)' : 'rgba(99,102,241,0.12)'} vertical={false} />
+                  <XAxis dataKey="name" stroke={isDark ? '#a5f3fc' : '#312e81'} fontSize={10} tickLine={false} axisLine={false} />
+                  <YAxis stroke={isDark ? '#c4b5fd' : '#4338ca'} fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
+                  <Tooltip content={<CommandChartTooltip formatter={(v, name) => (name === 'Revenue' ? money(v) : v)} />} />
+                  <Bar dataKey="revenue" name="Revenue" fill="#34d399" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
           )}
         </CommandPanel>

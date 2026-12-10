@@ -3,6 +3,7 @@ import 'express-async-errors';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import mongoSanitize from 'express-mongo-sanitize';
 import rateLimit from 'express-rate-limit';
@@ -17,6 +18,7 @@ import adminRoutes from './routes/admin.js';
 import aiRoutes from './routes/aiRoutes.js';
 import paymentRoutes from './routes/payment.js';
 import webhookRoutes from './routes/webhook.js';
+import eventRoutes from './routes/events.js';
 import { notFound, errorHandler } from './middleware/error.js';
 import { cleanupExpiredReservations } from './services/reservationService.js';
 
@@ -46,6 +48,19 @@ const corsOptions = {
 const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(
+  compression({
+    filter: (req, res) => {
+      if (req.headers.accept && req.headers.accept.includes('text/event-stream')) {
+        return false;
+      }
+      if (req.path.startsWith('/api/events/stream')) {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  })
+);
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 app.use('/api/webhooks', webhookRoutes);
@@ -62,6 +77,7 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/payment', paymentRoutes);
+app.use('/api/events', eventRoutes);
 app.use('/api', shopRoutes);
 app.use(notFound);
 app.use(errorHandler);

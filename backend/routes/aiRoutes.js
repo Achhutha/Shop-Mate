@@ -2,9 +2,21 @@ import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import { body, query } from 'express-validator';
-import { optionalProtect } from '../middleware/auth.js';
+import { z } from 'zod';
+import { protect, adminOnly, optionalProtect } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { aiSearchProducts, getAiRecommendations, copilotChat, copilotAnalyzeSetup, confirmCopilotCart } from '../controllers/aiController.js';
+import {
+  aiSearchProducts,
+  getAiRecommendations,
+  copilotChat,
+  copilotAnalyzeSetup,
+  confirmCopilotCart,
+  aiPricingAdvisor,
+  aiCartRescue,
+  aiOrderRisk,
+  aiReviewsSummary,
+  aiAdminQuery,
+} from '../controllers/aiController.js';
 
 const router = Router();
 
@@ -94,6 +106,85 @@ router.post(
   ],
   validate,
   confirmCopilotCart,
+);
+
+const zodValidate = (schema, source = 'body') => (req, res, next) => {
+  const parsed = schema.safeParse(req[source] || {});
+  if (!parsed.success) {
+    return res.status(400).json({ message: parsed.error.issues[0]?.message || 'Invalid request payload' });
+  }
+  req[source] = parsed.data;
+  next();
+};
+
+const adminAiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many AI command requests. Please wait a moment.' },
+});
+
+router.post(
+  '/pricing-advisor',
+  adminAiLimiter,
+  protect,
+  adminOnly,
+  zodValidate(z.object({ limit: z.coerce.number().int().min(5).max(100).optional() }).passthrough()),
+  aiPricingAdvisor,
+);
+
+router.post(
+  '/cart-rescue',
+  copilotLimiter,
+  optionalProtect,
+  zodValidate(
+    z.object({
+      items: z
+        .array(
+          z.object({
+            productId: z.string().optional(),
+            product: z.string().optional(),
+            qty: z.coerce.number().int().min(1).max(99).default(1),
+          })
+        )
+        .max(50)
+        .default([]),
+      couponCode: z.string().max(40).optional().nullable(),
+    })
+  ),
+  aiCartRescue,
+);
+
+router.get('/order-risk', adminAiLimiter, protect, adminOnly, aiOrderRisk);
+router.post(
+  '/order-risk',
+  adminAiLimiter,
+  protect,
+  adminOnly,
+  zodValidate(
+    z.object({
+      orderId: z.string().optional().nullable(),
+      limit: z.coerce.number().int().min(5).max(120).optional(),
+      candidate: z.record(z.any()).optional().nullable(),
+    })
+  ),
+  aiOrderRisk,
+);
+
+router.get('/reviews-summary', optionalProtect, aiReviewsSummary);
+
+router.post(
+  '/admin-query',
+  adminAiLimiter,
+  protect,
+  adminOnly,
+  zodValidate(
+    z.object({
+      prompt: z.string().trim().min(2, 'Please enter a command query').max(300),
+    })
+  ),
+  aiAdminQuery,
 );
 
 export default router;

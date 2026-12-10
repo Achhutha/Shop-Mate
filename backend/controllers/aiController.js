@@ -1,6 +1,13 @@
 import { runIntentSearch } from '../services/ai/intentSearch.js';
 import { getPersonalizedRecommendations } from '../services/ai/recommendations.js';
 import { runCopilotTurn, confirmCopilotCartItem, analyzeVisualSetup } from '../services/ai/copilotService.js';
+import {
+  runPricingAdvisor,
+  runCartRescue,
+  runOrderRiskAnalysis,
+  runReviewsSummary,
+  runAdminCommandQuery,
+} from '../services/ai/intelligenceService.js';
 import { fail } from '../utils/index.js';
 
 function detectImageMime(buf) {
@@ -61,5 +68,37 @@ export async function copilotAnalyzeSetup(req, res) {
 export async function confirmCopilotCart(req, res) {
   const { productId, qty = 1 } = req.body;
   const result = await confirmCopilotCartItem(productId, qty);
+  res.json(result);
+}
+
+export async function aiPricingAdvisor(req, res) {
+  const limit = req.body?.limit ?? req.query?.limit ?? 40;
+  const result = await runPricingAdvisor({ limit });
+  res.json(result);
+}
+
+export async function aiCartRescue(req, res) {
+  const { items = [], couponCode = '' } = req.body || {};
+  const result = await runCartRescue({ items, couponCode });
+  res.json(result);
+}
+
+export async function aiOrderRisk(req, res) {
+  const orderId = req.body?.orderId || req.query?.orderId || null;
+  const candidate = req.body?.candidate || null;
+  const limit = req.body?.limit ?? req.query?.limit ?? 40;
+  const result = await runOrderRiskAnalysis({ orderId, candidate, limit });
+  res.json(result);
+}
+
+export async function aiReviewsSummary(req, res) {
+  const productId = req.query?.productId || null;
+  const result = await runReviewsSummary({ productId });
+  res.json(result);
+}
+
+export async function aiAdminQuery(req, res) {
+  const { prompt } = req.body || {};
+  const result = await runAdminCommandQuery({ prompt });
   res.json(result);
 }

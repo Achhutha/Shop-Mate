@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { AuditLog } from '../models/index.js';
+import { emitStoreEvent } from './eventBus.js';
 
 export function extractRequestContext(req) {
   if (!req) return { ipAddress: undefined, userAgent: undefined };
@@ -53,6 +54,17 @@ export function logAudit({
     AuditLog.create(entry).catch((err) => {
       console.error('[AuditLog] Failed to persist audit entry:', err.message);
     });
+    if (action !== 'ORDER_STATUS_TRANSITION') {
+      emitStoreEvent({
+        type: 'audit.logged',
+        severity: 'info',
+        title: `${entry.action} (${entry.resource})`,
+        message: entry.resourceId ? `Resource #${entry.resourceId}` : 'Admin / system audit event',
+        resource: entry.resource,
+        resourceId: entry.resourceId || null,
+        meta: { action: entry.action },
+      });
+    }
   });
 }
 

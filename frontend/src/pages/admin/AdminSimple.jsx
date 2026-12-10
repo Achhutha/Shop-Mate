@@ -177,6 +177,7 @@ const blankC = { code: '', percent: 10, minOrder: 0, expiresAt: '', usageLimit: 
 export function AdminCoupons() {
   const { isDark } = useTheme();
   const { data, loading, reload } = useFetch('/admin/coupons');
+  const { data: analytics } = useFetch('/admin/analytics');
   const [f, setF] = useState(blankC);
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
@@ -361,27 +362,72 @@ export function AdminCoupons() {
       </CommandPanel>
 
       {/* Promo Discount & Usage Impact Chart */}
-      <CommandPanel variant="violet" isDark={isDark} innerClassName="p-5">
-        <h2 className={`mb-3 text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
-          Promo Discount &amp; Usage Impact Chart
-        </h2>
-        {couponChartData.length === 0 ? (
-          <p className="py-10 text-center text-sm opacity-70">No coupons issued yet.</p>
-        ) : (
-          <div className="h-52 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={couponChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? 'rgba(34,211,238,0.1)' : 'rgba(99,102,241,0.12)'} vertical={false} />
-                <XAxis dataKey="code" stroke={isDark ? '#a5f3fc' : '#312e81'} fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke={isDark ? '#c4b5fd' : '#4338ca'} fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip content={<CommandChartTooltip />} />
-                <Bar dataKey="percent" name="Discount %" fill="#fbbf24" radius={[5, 5, 0, 0]} />
-                <Bar dataKey="used" name="Redemptions" fill="#22d3ee" radius={[5, 5, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <CommandPanel variant="violet" isDark={isDark} innerClassName="p-5">
+          <h2 className={`mb-3 text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+            Promo Discount &amp; Usage Impact Chart
+          </h2>
+          {couponChartData.length === 0 ? (
+            <p className="py-10 text-center text-sm opacity-70">No coupons issued yet.</p>
+          ) : (
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={couponChartData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? 'rgba(34,211,238,0.1)' : 'rgba(99,102,241,0.12)'} vertical={false} />
+                  <XAxis dataKey="code" stroke={isDark ? '#a5f3fc' : '#312e81'} fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke={isDark ? '#c4b5fd' : '#4338ca'} fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip content={<CommandChartTooltip />} />
+                  <Bar dataKey="percent" name="Discount %" fill="#fbbf24" radius={[5, 5, 0, 0]} />
+                  <Bar dataKey="used" name="Redemptions" fill="#22d3ee" radius={[5, 5, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CommandPanel>
+
+        <CommandPanel variant="emerald" isDark={isDark} innerClassName="p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div>
+              <h2 className={`text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+                Coupon Lift &amp; AOV Impact
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-700/80'}`}>
+                Discounted vs. full-price Average Order Value &amp; volume
+              </p>
+            </div>
           </div>
-        )}
-      </CommandPanel>
+          {!analytics?.couponLift?.comparison ? (
+            <p className="py-10 text-center text-sm opacity-70">Loading coupon lift telemetry...</p>
+          ) : (
+            <div className="h-52 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={[
+                    {
+                      segment: 'Discounted',
+                      aov: analytics.couponLift.comparison.discountedAOV || 0,
+                      orders: analytics.couponLift.comparison.discountedOrders || 0,
+                    },
+                    {
+                      segment: 'Full Price',
+                      aov: analytics.couponLift.comparison.fullPriceAOV || 0,
+                      orders: analytics.couponLift.comparison.fullPriceOrders || 0,
+                    },
+                  ]}
+                  margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? 'rgba(34,211,238,0.1)' : 'rgba(99,102,241,0.12)'} vertical={false} />
+                  <XAxis dataKey="segment" stroke={isDark ? '#a5f3fc' : '#312e81'} fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke={isDark ? '#c4b5fd' : '#4338ca'} fontSize={11} tickLine={false} axisLine={false} />
+                  <Tooltip content={<CommandChartTooltip formatter={(v, name) => (name === 'AOV (₹)' ? money(v) : v)} />} />
+                  <Bar dataKey="aov" name="AOV (₹)" fill="#34d399" radius={[5, 5, 0, 0]} />
+                  <Bar dataKey="orders" name="Orders" fill="#a78bfa" radius={[5, 5, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CommandPanel>
+      </div>
 
       <CommandPanel variant="cyan" isDark={isDark} innerClassName="p-5">
         <CommandDataTable data={coupons} columns={columns} searchable searchPlaceholder="Filter coupon code..." isDark={isDark} />
@@ -393,6 +439,7 @@ export function AdminCoupons() {
 export function AdminReviews() {
   const { isDark } = useTheme();
   const { data, loading, reload } = useFetch('/admin/reviews');
+  const { data: sentiment } = useFetch('/ai/reviews-summary');
   const [ratingFilter, setRatingFilter] = useState(0);
   const [approvedIds, setApprovedIds] = useState(() => new Set());
 
@@ -457,6 +504,69 @@ export function AdminReviews() {
           </div>
         </div>
       </CommandPanel>
+
+      {/* AI Review Sentiment & Issue Synthesizer */}
+      {sentiment && (
+        <CommandPanel variant="violet" isDark={isDark} innerClassName="p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-violet-300">
+                <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+                <span>AI Review Sentiment &amp; Issue Synthesizer</span>
+              </div>
+              <p className={`mt-1 text-sm font-semibold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+                {sentiment.executiveSummary}
+              </p>
+            </div>
+            <CommandStatusBadge
+              value={`${sentiment.mode === 'ai' ? 'AI' : 'Heuristic'} · ${sentiment.averageRating || 0}★ Avg`}
+              isDark={isDark}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className={`rounded-xl border p-3 text-xs ${isDark ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200' : 'border-emerald-300 bg-emerald-50 text-emerald-800'}`}>
+              <div className="font-bold uppercase tracking-wider opacity-80">Positive (4★–5★)</div>
+              <div className="mt-1 text-lg font-extrabold">{sentiment.sentimentSplit?.positive?.percent ?? 0}%</div>
+            </div>
+            <div className={`rounded-xl border p-3 text-xs ${isDark ? 'border-amber-400/25 bg-amber-500/10 text-amber-200' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
+              <div className="font-bold uppercase tracking-wider opacity-80">Neutral (3★)</div>
+              <div className="mt-1 text-lg font-extrabold">{sentiment.sentimentSplit?.neutral?.percent ?? 0}%</div>
+            </div>
+            <div className={`rounded-xl border p-3 text-xs ${isDark ? 'border-rose-400/25 bg-rose-500/10 text-rose-200' : 'border-rose-300 bg-rose-50 text-rose-800'}`}>
+              <div className="font-bold uppercase tracking-wider opacity-80">Negative (1★–2★)</div>
+              <div className="mt-1 text-lg font-extrabold">{sentiment.sentimentSplit?.negative?.percent ?? 0}%</div>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <div className="mb-2 text-xs font-bold uppercase tracking-wider text-emerald-300">Top Praise Themes</div>
+              <div className="flex flex-wrap gap-1.5">
+                {(sentiment.topPraiseThemes || []).length === 0 ? (
+                  <span className="text-xs opacity-65">No praise tags extracted yet.</span>
+                ) : (
+                  sentiment.topPraiseThemes.map((t) => (
+                    <CommandStatusBadge key={t.key} value={`${t.label} (${t.hits})`} isDark={isDark} />
+                  ))
+                )}
+              </div>
+            </div>
+            <div>
+              <div className="mb-2 text-xs font-bold uppercase tracking-wider text-rose-300">Top Friction / Issue Themes</div>
+              <div className="flex flex-wrap gap-1.5">
+                {(sentiment.topComplaintThemes || []).length === 0 ? (
+                  <span className="text-xs opacity-65">No recurring complaints detected.</span>
+                ) : (
+                  sentiment.topComplaintThemes.map((t) => (
+                    <CommandStatusBadge key={t.key} value={`${t.label} (${t.hits})`} isDark={isDark} />
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </CommandPanel>
+      )}
 
       {/* Rating Distribution Bar Chart (1★–5★) */}
       <CommandPanel variant="amber" isDark={isDark} innerClassName="p-5">

@@ -10,6 +10,7 @@ import { fail, escapeRegex } from '../utils/index.js';
 import { transitionOrderState } from '../services/orderStateMachine.js';
 import { logAudit, getAuditLogs } from '../services/auditService.js';
 import { getAdminAnalytics } from '../services/analyticsService.js';
+import { emitStoreEvent } from '../services/eventBus.js';
 
 const r = Router();
 r.use(protect, adminOnly);
@@ -117,6 +118,18 @@ r.put('/products/:id', async (req, res) => {
     after: { name: p.name, price: p.price, discountPrice: p.discountPrice, stock: p.stock, active: p.active, featured: p.featured },
     req,
   });
+  const availableStock = Math.max(0, Number(p.stock || 0) - Number(p.reservedStock || 0));
+  if (availableStock <= 5) {
+    emitStoreEvent({
+      type: 'stock.low',
+      severity: availableStock === 0 ? 'critical' : 'warning',
+      title: availableStock === 0 ? `Out of stock: ${p.name}` : `Low stock: ${p.name}`,
+      message: `${availableStock} available (${p.stock} total, ${p.reservedStock || 0} reserved)`,
+      resource: 'Product',
+      resourceId: p._id,
+      meta: { availableStock, stock: p.stock, reservedStock: p.reservedStock || 0 },
+    });
+  }
   res.json({ product: p });
 });
 r.delete('/products/:id', async (req, res) => {
@@ -281,7 +294,17 @@ r.put('/settings', async (req, res) => {
     shippingCharge: Math.max(0, Number(b.shippingCharge) || 0), freeShippingAbove: Math.max(0, Number(b.freeShippingAbove) || 0),
     banners: (Array.isArray(b.banners) ? b.banners : []).slice(0, 6).map((x) => ({ title: x.title, subtitle: x.subtitle, image: x.image, link: x.link })),
   };
-  res.json({ settings: await Setting.findOneAndUpdate({ key: 'store' }, data, { upsert: true, new: true, setDefaultsOnInsert: true }) });
+  const settings = await Setting.findOneAndUpdate({ key: 'store' }, data, { upsert: true, new: true, setDefaultsOnInsert: true });
+  emitStoreEvent({
+    type: 'settings.updated',
+    severity: 'info',
+    title: 'Store settings updated',
+    message: `Free shipping ≥ ₹${settings.freeShippingAbove} · Shipping ₹${settings.shippingCharge}`,
+    resource: 'Setting',
+    resourceId: settings._id,
+    meta: { freeShippingAbove: settings.freeShippingAbove, shippingCharge: settings.shippingCharge },
+  });
+  res.json({ settings });
 });
 
 export default r;

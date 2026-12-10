@@ -3,6 +3,7 @@ import { Order, Product, Coupon, StockReservation, ORDER_STATUSES } from '../mod
 import { fail } from '../utils/index.js';
 import { consumeReservation, releaseReservation } from './reservationService.js';
 import { logAudit } from './auditService.js';
+import { emitStoreEvent } from './eventBus.js';
 
 export const ALLOWED_TRANSITIONS = {
   PENDING_PAYMENT: ['PAID', 'PROCESSING', 'CANCELLED', 'EXPIRED'],
@@ -133,6 +134,56 @@ export async function transitionOrderState(
     meta: { reason, source },
     req,
   });
+
+  const isCreatedEvent = fromStatus === null || (fromStatus === 'PENDING_PAYMENT' && (toStatus === 'PROCESSING' || toStatus === 'PAID'));
+  emitStoreEvent({
+    type: isCreatedEvent ? 'order.created' : 'order.status_changed',
+    severity: toStatus === 'CANCELLED' || toStatus === 'REFUNDED' ? 'warning' : toStatus === 'PAID' || toStatus === 'DELIVERED' ? 'success' : 'info',
+    title: isCreatedEvent
+      ? `Order #${String(updatedOrder._id).slice(-6).toUpperCase()} confirmed`
+      : `Order #${String(updatedOrder._id).slice(-6).toUpperCase()} → ${toStatus}`,
+    message: `${fromStatus || 'NEW'} -> ${toStatus} (₹${Math.round(updatedOrder.total || 0)})`,
+    resource: 'Order',
+    resourceId: updatedOrder._id,
+    meta: { from: fromStatus, to: toStatus, total: updatedOrder.total, paymentMethod: updatedOrder.paymentMethod },
+  });
+
+  if (isCreatedEvent && updatedOrder.coupon) {
+    emitStoreEvent({
+      type: 'coupon.used',
+      severity: 'info',
+      title: `Coupon ${updatedOrder.coupon} redeemed`,
+      message: `Applied on order #${String(updatedOrder._id).slice(-6).toUpperCase()} (₹${Math.round(updatedOrder.discount || 0)} off)`,
+      resource: 'Coupon',
+      resourceId: updatedOrder.coupon,
+      meta: { code: updatedOrder.coupon, discount: updatedOrder.discount, orderId: updatedOrder._id },
+    });
+  }
+
+  // Check remaining available stock for order items non-blockingly
+  if (Array.isArray(updatedOrder.items) && updatedOrder.items.length > 0) {
+    const prodIds = updatedOrder.items.map((i) => i.product).filter(Boolean);
+    Product.find({ _id: { $in: prodIds } })
+      .select('name stock reservedStock')
+      .lean()
+      .then((prods) => {
+        for (const p of prods) {
+          const available = Math.max(0, Number(p.stock || 0) - Number(p.reservedStock || 0));
+          if (available <= 5) {
+            emitStoreEvent({
+              type: 'stock.low',
+              severity: available === 0 ? 'critical' : 'warning',
+              title: available === 0 ? `Out of stock: ${p.name}` : `Low stock: ${p.name}`,
+              message: `${available} available (${p.stock} total, ${p.reservedStock || 0} reserved)`,
+              resource: 'Product',
+              resourceId: p._id,
+              meta: { availableStock: available, stock: p.stock, reservedStock: p.reservedStock || 0 },
+            });
+          }
+        }
+      })
+      .catch(() => {});
+  }
 
   return updatedOrder;
 }

@@ -22,7 +22,7 @@ import {
   Layers,
   X,
 } from 'lucide-react';
-import api, { errMsg, imgUrl, onImgError } from '../../services/api';
+import api, { errMsg, imgUrl, onImgError, runAiPricingAdvisor } from '../../services/api';
 import useFetch from '../../hooks/useFetch';
 import { useTheme } from '../../context/ThemeContext';
 import { Spinner } from '../../components/ui';
@@ -46,6 +46,21 @@ export function AdminProducts() {
   const [low, setLow] = useState('');
   const { data, loading, reload } = useFetch('/admin/products', { q, category, stock: low });
   const cats = useFetch('/admin/categories');
+  const [pricingScan, setPricingScan] = useState(null);
+  const [scanBusy, setScanBusy] = useState(false);
+
+  const handlePricingScan = async () => {
+    setScanBusy(true);
+    try {
+      const res = await runAiPricingAdvisor({ limit: 40 });
+      setPricingScan(res);
+      toast.success(`Pricing scan complete (${res.mode === 'ai' ? 'AI' : 'Heuristic'} mode)`);
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setScanBusy(false);
+    }
+  };
 
   const products = data?.products || [];
 
@@ -265,6 +280,101 @@ export function AdminProducts() {
         </div>
       </CommandPanel>
 
+      {/* AI Dynamic Pricing & Discount Advisor */}
+      <CommandPanel variant="amber" isDark={isDark} innerClassName="p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-amber-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>AI Dynamic Pricing &amp; Discount Advisor</span>
+            </div>
+            <h2 className={`mt-1 text-base font-extrabold ${isDark ? 'text-cyan-100' : 'text-indigo-950'}`}>
+              Margin &amp; Velocity Optimization Engine
+            </h2>
+            <p className={`text-xs ${isDark ? 'text-violet-200/75' : 'text-indigo-700/80'}`}>
+              Classifies SKUs into BOOST_DEAL, PROTECT_STOCK, BUNDLE_CANDIDATE &amp; OPTIMAL strategies.
+            </p>
+          </div>
+          <HomeActionButton
+            type="button"
+            disabled={scanBusy}
+            onClick={handlePricingScan}
+            shape="angledRight"
+            variant="amber"
+            size="sm"
+            isDark={isDark}
+          >
+            <Zap className="h-4 w-4" />
+            <span>{scanBusy ? 'Scanning Catalog...' : 'Run AI Pricing Scan'}</span>
+          </HomeActionButton>
+        </div>
+
+        {pricingScan && (
+          <div className="space-y-3 border-t border-amber-400/20 pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className={`text-xs font-semibold ${isDark ? 'text-amber-100' : 'text-indigo-900'}`}>
+                {pricingScan.summary?.executiveSummary}
+              </p>
+              <CommandStatusBadge
+                value={`${pricingScan.mode === 'ai' ? 'AI' : 'Heuristic'} · ${pricingScan.summary?.totalEvaluated || 0} SKUs`}
+                isDark={isDark}
+              />
+            </div>
+            <div className="grid max-h-72 gap-3 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3">
+              {(pricingScan.recommendations || [])
+                .filter((r) => r.strategy !== 'OPTIMAL')
+                .slice(0, 9)
+                .map((rec) => (
+                  <div
+                    key={rec.productId}
+                    className={`flex flex-col justify-between rounded-xl border p-3 text-xs ${
+                      isDark ? 'border-cyan-400/20 bg-slate-900/75' : 'border-indigo-200 bg-indigo-50/70'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="line-clamp-1 font-bold text-cyan-200">{rec.name}</span>
+                        <CommandStatusBadge
+                          value={
+                            rec.strategy === 'BOOST_DEAL'
+                              ? 'Pending'
+                              : rec.strategy === 'PROTECT_STOCK'
+                                ? 'Blocked'
+                                : 'Featured'
+                          }
+                          isDark={isDark}
+                        />
+                      </div>
+                      <div className="mt-1 font-mono text-[10px] uppercase tracking-wider text-amber-300">
+                        {rec.strategy} · {rec.impact}
+                      </div>
+                      <p className="mt-1.5 opacity-80">{rec.rationale}</p>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-cyan-400/15 pt-2">
+                      <div>
+                        <span className="opacity-70">Suggested: </span>
+                        <strong className="text-emerald-300">
+                          {rec.suggestedDiscountPrice > 0 ? money(rec.suggestedDiscountPrice) : money(rec.price)}
+                        </strong>
+                        <span className="ml-1 text-[10px] text-amber-300">({rec.suggestedDiscountPercent}% off)</span>
+                      </div>
+                      <HomeActionButton
+                        to={`/admin/products/${rec.productId}/edit?suggestedDiscountPrice=${rec.suggestedDiscountPrice}`}
+                        shape="skewTrigger"
+                        variant="cyan"
+                        size="xs"
+                        isDark={isDark}
+                      >
+                        <span>Prefill</span>
+                      </HomeActionButton>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+      </CommandPanel>
+
       {/* Filters & @tanstack/react-table */}
       <CommandPanel variant="cyan" isDark={isDark} innerClassName="p-5 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -327,6 +437,7 @@ const blank = {
 
 export function ProductForm() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const nav = useNavigate();
   const { isDark } = useTheme();
   const cats = useFetch('/admin/categories');
@@ -336,13 +447,20 @@ export function ProductForm() {
 
   useEffect(() => {
     if (id) {
+      const suggested = searchParams.get('suggestedDiscountPrice');
       api
         .get(`/admin/products/${id}`)
-        .then((r) => setF({ ...blank, ...r.data.product }))
+        .then((r) => {
+          const next = { ...blank, ...r.data.product };
+          if (suggested !== null && suggested !== '') {
+            next.discountPrice = Number(suggested);
+          }
+          setF(next);
+        })
         .catch((e) => toast.error(errMsg(e)))
         .finally(() => setLoading(false));
     }
-  }, [id]);
+  }, [id, searchParams]);
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 

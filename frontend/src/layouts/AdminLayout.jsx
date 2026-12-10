@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -17,12 +17,17 @@ import {
   Moon,
   Activity,
   AlertTriangle,
+  Radio,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import useFetch from '../hooks/useFetch';
+import { getEventStreamUrl, getRecentEvents } from '../services/api';
 import { Logo } from '../components/ui';
 import { HomeActionButton, HOME_CLIP_SHAPES } from '../components/home/HomeActionButton';
+import { CommandPanel, CommandStatusBadge } from '../components/CommandHUD';
 
 const links = [
   ['/admin', 'Dashboard', LayoutDashboard, true],
@@ -41,6 +46,71 @@ export default function AdminLayout() {
   const { isDark, toggleTheme } = useTheme();
   const nav = useNavigate();
   const { data: stats } = useFetch('/admin/stats');
+  const [events, setEvents] = useState([]);
+  const [streamStatus, setStreamStatus] = useState('connecting'); // live | connecting | fallback
+  const [telemetryOpen, setTelemetryOpen] = useState(false);
+
+  useEffect(() => {
+    let es = null;
+    let retryTimer = null;
+    let closed = false;
+
+    const loadRecentFallback = () => {
+      getRecentEvents({ limit: 20 })
+        .then((res) => {
+          if (!closed && Array.isArray(res?.events)) {
+            setEvents(res.events);
+          }
+        })
+        .catch(() => {});
+    };
+
+    const connect = () => {
+      if (closed || typeof EventSource === 'undefined') {
+        setStreamStatus('fallback');
+        loadRecentFallback();
+        return;
+      }
+
+      try {
+        es = new EventSource(getEventStreamUrl(), { withCredentials: true });
+        es.addEventListener('connected', (e) => {
+          if (closed) return;
+          setStreamStatus('live');
+          try {
+            const parsed = JSON.parse(e.data);
+            if (Array.isArray(parsed?.recent)) {
+              setEvents(parsed.recent);
+            }
+          } catch {}
+        });
+        es.addEventListener('store_event', (e) => {
+          if (closed) return;
+          try {
+            const ev = JSON.parse(e.data);
+            setEvents((prev) => [ev, ...prev.filter((x) => x.id !== ev.id)].slice(0, 30));
+          } catch {}
+        });
+        es.onerror = () => {
+          if (closed) return;
+          setStreamStatus('fallback');
+          es?.close();
+          loadRecentFallback();
+          retryTimer = setTimeout(connect, 10000);
+        };
+      } catch {
+        setStreamStatus('fallback');
+        loadRecentFallback();
+      }
+    };
+
+    connect();
+    return () => {
+      closed = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      es?.close();
+    };
+  }, []);
 
   const pendingCount = stats?.pending ?? 0;
   const lowStockCount = stats?.lowStock?.length ?? 0;
@@ -214,6 +284,92 @@ export default function AdminLayout() {
         </div>
 
         <div className="p-4 pb-28 sm:p-6 sm:pb-28">
+          {/* Live Backend Telemetry Pulse Strip */}
+          <div className="mb-5">
+            <CommandPanel variant={streamStatus === 'live' ? 'emerald' : 'cyan'} small isDark={isDark} innerClassName="px-4 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 text-xs">
+                  <span className="relative flex h-2.5 w-2.5">
+                    {streamStatus === 'live' && (
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    )}
+                    <span
+                      className={`relative inline-flex h-2.5 w-2.5 rounded-full ${
+                        streamStatus === 'live'
+                          ? 'bg-emerald-400'
+                          : streamStatus === 'connecting'
+                            ? 'bg-amber-400'
+                            : 'bg-cyan-400'
+                      }`}
+                    />
+                  </span>
+                  <Radio className="h-3.5 w-3.5 text-cyan-400" />
+                  <span className="font-bold uppercase tracking-wider text-cyan-300">
+                    Backend Telemetry Pulse
+                  </span>
+                  <CommandStatusBadge
+                    value={streamStatus === 'live' ? 'Active' : streamStatus === 'connecting' ? 'Pending' : 'Confirmed'}
+                    isDark={isDark}
+                  />
+                  {events[0] && (
+                    <span className={`hidden truncate sm:inline-block max-w-md text-xs ${isDark ? 'text-violet-200/80' : 'text-indigo-800/80'}`}>
+                      Latest: <strong className={isDark ? 'text-cyan-200' : 'text-indigo-950'}>{events[0].title}</strong>
+                    </span>
+                  )}
+                </div>
+
+                <HomeActionButton
+                  type="button"
+                  shape="skewTrigger"
+                  variant="cyan"
+                  size="xs"
+                  isDark={isDark}
+                  onClick={() => setTelemetryOpen((v) => !v)}
+                >
+                  <span>{events.length} Events</span>
+                  {telemetryOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                </HomeActionButton>
+              </div>
+
+              {telemetryOpen && (
+                <div className="mt-3 max-h-48 space-y-1.5 overflow-y-auto border-t border-cyan-400/20 pt-3">
+                  {events.length === 0 ? (
+                    <p className="text-xs opacity-70">Listening for live store events (orders, stock alerts, audits, settings)...</p>
+                  ) : (
+                    events.slice(0, 15).map((ev) => (
+                      <div
+                        key={ev.id}
+                        className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs ${
+                          isDark ? 'border-cyan-400/15 bg-slate-900/70' : 'border-indigo-200 bg-indigo-50/70'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`h-2 w-2 shrink-0 rounded-full ${
+                              ev.severity === 'critical'
+                                ? 'bg-rose-400'
+                                : ev.severity === 'warning'
+                                  ? 'bg-amber-400'
+                                  : ev.severity === 'success'
+                                    ? 'bg-emerald-400'
+                                    : 'bg-cyan-400'
+                            }`}
+                          />
+                          <span className="font-mono text-[10px] uppercase text-cyan-400">{ev.type}</span>
+                          <span className="truncate font-semibold">{ev.title}</span>
+                          {ev.message && <span className="hidden truncate opacity-75 md:inline">— {ev.message}</span>}
+                        </div>
+                        <span className="font-mono text-[10px] opacity-65">
+                          {ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : ''}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </CommandPanel>
+          </div>
+
           <Outlet />
         </div>
       </div>

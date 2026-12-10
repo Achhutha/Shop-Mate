@@ -30,6 +30,23 @@ export const adminOnly = (req, res, next) => {
   next();
 };
 
+export const protectSse = async (req, res, next) => {
+  const token = getToken(req) || (typeof req.query?.token === 'string' ? req.query.token : null);
+  if (!token) fail(401, 'Please log in to continue');
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
+  } catch {
+    fail(401, 'Session expired. Please log in again');
+  }
+  const user = await User.findById(decoded.id);
+  if (!user) fail(401, 'Account not found');
+  if (!user.isVerified) fail(403, 'Email not verified');
+  if (user.isBlocked) fail(403, 'Your account has been blocked. Contact support');
+  req.user = user;
+  next();
+};
+
 export const optionalProtect = async (req, res, next) => {
   const token = getToken(req);
   if (!token) {
