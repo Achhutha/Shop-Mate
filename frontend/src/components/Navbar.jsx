@@ -58,7 +58,7 @@ export default function Navbar({ promo }) {
         <nav className="ml-2 hidden shrink-0 gap-4 md:flex lg:ml-6 lg:gap-6">
           <NavLink to="/" end className={link}>Home</NavLink>
           <NavLink to="/products" className={link}>Shop</NavLink>
-          <NavLink to="/about" className={link}>About</NavLink>
+          <NavLink to="/showroom" className={link}>Showroom</NavLink>
           <NavLink to="/contact" className={link}>Contact</NavLink>
         </nav>
         <form onSubmit={search} className="ml-auto hidden min-w-0 max-w-md flex-1 md:flex">
@@ -167,7 +167,7 @@ export default function Navbar({ promo }) {
           <div className="flex flex-col gap-3" onClick={() => setOpen(false)}>
             <NavLink to="/" className={link}>Home</NavLink>
             <NavLink to="/products" className={link}>Shop</NavLink>
-            <NavLink to="/about" className={link}>About</NavLink>
+            <NavLink to="/showroom" className={link}>Showroom</NavLink>
             <NavLink to="/contact" className={link}>Contact</NavLink>
           </div>
         </div>

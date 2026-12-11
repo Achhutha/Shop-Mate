@@ -1,4 +1,4 @@
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import AdminLayout from './layouts/AdminLayout';
 import { Protected } from './components/ui';
@@ -6,7 +6,8 @@ import Home from './pages/Home';
 import Products from './pages/Products';
 import ProductDetails from './pages/ProductDetails';
 import { Login, Register, VerifyOtp, ForgotPassword } from './pages/Auth';
-import { About, Contact, NotFound } from './pages/Static';
+import { Contact, NotFound } from './pages/Static';
+import Showroom from './pages/Showroom';
 import Cart from './pages/Cart';
 import Wishlist from './pages/Wishlist';
 import Checkout from './pages/Checkout';
@@ -32,7 +33,8 @@ export default function App() {
         <Route path="/verify-otp" element={<VerifyOtp />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ForgotPassword />} />
-        <Route path="/about" element={<About />} />
+        <Route path="/showroom" element={<Showroom />} />
+        <Route path="/about" element={<Navigate to="/showroom" replace />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/cart" element={<Cart />} />
         <Route path="/wishlist" element={P(<Wishlist />)} />
