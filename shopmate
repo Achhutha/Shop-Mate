@@ -1,0 +1,10 @@
+[33m19f16de[m[33m ([m[1;35mrefs/stash[m[33m)[m On main: local-ui-wip
+[33m5ef0124[m index on main: 55666a2 feat: add Holo-Pod UI, water scroll, and rocket cart animations
+[33ma341550[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mmain[m[33m)[m feat(jarvis): connected iron man rig, serious poise, home deal concierge & delivery truck
+[33m52f9961[m feat(showroom): upgrade Jarvis cartoon mascot with suit, thrusters, and interactive play
+[33mf66ae08[m feat: add AI intelligence endpoints, SSE telemetry stream, analytics pipelines, and Command Showroom UI
+[33m4ddd589[m feat: transform Cart, Checkout, Account, and full Admin Panel into Command Showroom UI with charts and data tables
+[33me684eec[m feat: add Command Showroom Home page with 3D stage, custom buttons, dynamic copy, and live analytics
+[33mee8ee2c[m feat: add Lenis smooth scroll, GSAP animations, confetti, and HUD icons
+[33m55666a2[m feat: add Holo-Pod UI, water scroll, and rocket cart animations
+[33m21936c5[m feat(ui): enhance storefront homepage and product sections

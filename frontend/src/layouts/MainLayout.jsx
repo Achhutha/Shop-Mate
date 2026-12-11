@@ -6,7 +6,6 @@ import Footer from '../components/Footer';
 import AICopilot from '../components/AICopilot';
 import FlyToCartOverlay from '../components/FlyToCartOverlay';
 import OpeningCurtain from '../components/OpeningCurtain';
-import WaterScrollGauge from '../components/WaterScrollGauge';
 import useFetch from '../hooks/useFetch';
 
 export default function MainLayout() {
@@ -40,7 +39,6 @@ export default function MainLayout() {
         }}
       />
       <OpeningCurtain />
-      <WaterScrollGauge />
       <Navbar promo={data?.settings?.promoText} />
       <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 py-6"><Outlet /></main>
       <Footer s={data?.settings} />
