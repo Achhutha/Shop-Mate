@@ -58,11 +58,11 @@ export const GAME_MISS_ROASTS = [
 ];
 
 export const DANCE_SEQUENCES = [
-  { id: 'wave', label: 'Wave Hello', emoji: '👋', variant: 'cyan', expression: EXPRESSIONS.IDLE_HAPPY },
-  { id: 'groove', label: 'Groove Dance', emoji: '🕺', variant: 'violet', expression: EXPRESSIONS.EXCITED_STARS },
-  { id: 'flip', label: 'Zero-G Flip', emoji: '🚀', variant: 'amber', expression: EXPRESSIONS.EXCITED_STARS },
-  { id: 'spin', label: 'Spin Trick', emoji: '🌀', variant: 'emerald', expression: EXPRESSIONS.EXCITED_STARS },
-  { id: 'tease', label: 'Cheeky Tease', emoji: '😏', variant: 'rose', expression: EXPRESSIONS.TEASING_SMIRK },
+  { id: 'repulsor', label: 'Repulsor Pose', emoji: '⚡', variant: 'cyan', expression: EXPRESSIONS.CURIOUS_TILT },
+  { id: 'scan', label: 'Scan Mode', emoji: '📡', variant: 'violet', expression: EXPRESSIONS.CURIOUS_TILT },
+  { id: 'celebrate', label: 'Hero Boost', emoji: '🚀', variant: 'amber', expression: EXPRESSIONS.EXCITED_STARS },
+  { id: 'wave', label: 'Tactical Salute', emoji: '👋', variant: 'emerald', expression: EXPRESSIONS.IDLE_HAPPY },
+  { id: 'tease', label: 'Dry Wit', emoji: '😏', variant: 'rose', expression: EXPRESSIONS.TEASING_SMIRK },
 ];
 
 export const TOUR_STEPS = [
@@ -83,7 +83,7 @@ export const TOUR_STEPS = [
     badge: '[TOUR 2/4: DEALS 💸]',
     variant: 'amber',
     expression: EXPRESSIONS.EXCITED_STARS,
-    dance: 'groove',
+    dance: 'celebrate',
     text: "Orders above ₹999 unlock automatic FREE doorstep delivery across India! Plus, you can stack verified promo codes right inside your Cart before checkout.",
     actionLabel: 'Open Cart',
     actionTo: '/cart',
@@ -94,7 +94,7 @@ export const TOUR_STEPS = [
     badge: '[TOUR 3/4: WISHLIST 💜]',
     variant: 'violet',
     expression: EXPRESSIONS.IDLE_HAPPY,
-    dance: 'spin',
+    dance: 'scan',
     text: "Not ready to buy yet? Heart any item to park it in your Wishlist! No more losing cool gadgets in 20 open browser tabs.",
     actionLabel: 'View Wishlist',
     actionTo: '/wishlist',
@@ -105,7 +105,7 @@ export const TOUR_STEPS = [
     badge: '[TOUR 4/4: CHECKOUT 🛡️]',
     variant: 'emerald',
     expression: EXPRESSIONS.EXCITED_STARS,
-    dance: 'flip',
+    dance: 'repulsor_lock',
     text: "Every price is server-verified, payments run through Razorpay or Cash on Delivery, and 7-day easy returns keep every order stress-free!",
     actionLabel: 'Track Orders',
     actionTo: '/orders',
@@ -120,7 +120,7 @@ export const TRUST_PILLARS = [
     sub: 'Checked & curated before listing',
     variant: 'cyan',
     expression: EXPRESSIONS.EXCITED_STARS,
-    dance: 'spin',
+    dance: 'scan',
     badge: '[VERIFIED: QUALITY LAB ✅]',
     reply: "Every single product on Shopmate passes quality checks before it ever reaches the shelf—no sketchy surprises, only gear I'd happily show off in my own showroom!",
   },
@@ -142,7 +142,7 @@ export const TRUST_PILLARS = [
     sub: '7-day easy returns & real humans',
     variant: 'violet',
     expression: EXPRESSIONS.CURIOUS_TILT,
-    dance: 'groove',
+    dance: 'celebrate',
     badge: '[COMMS: TURBO SUPPORT ⚡]',
     reply: "Need a size swap or help tracking a parcel? Real humans + 7-day easy returns have your back—and I'm always here in the Showroom if you want a pep talk!",
   },
@@ -173,7 +173,7 @@ export function answerJarvisQuestion(rawQuery) {
       expression: EXPRESSIONS.EXCITED_STARS,
       badge: '[TIP: ₹999 FREE SHIP 🚚]',
       variant: 'emerald',
-      dance: 'spin',
+      dance: 'scan',
       actionLabel: 'Browse Deals',
       actionTo: '/products',
     };
@@ -209,7 +209,7 @@ export function answerJarvisQuestion(rawQuery) {
       expression: EXPRESSIONS.CURIOUS_TILT,
       badge: '[TIP: AI SUPERPOWER ✨]',
       variant: 'violet',
-      dance: 'groove',
+      dance: 'celebrate',
       actionLabel: 'Try Shop Search',
       actionTo: '/products',
     };
@@ -232,7 +232,7 @@ export function answerJarvisQuestion(rawQuery) {
       expression: EXPRESSIONS.EXCITED_STARS,
       badge: '[MOOD: PARTY MODE 🕺]',
       variant: 'violet',
-      dance: 'flip',
+      dance: 'repulsor_lock',
     };
   }
 

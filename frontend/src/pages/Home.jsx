@@ -17,7 +17,7 @@ import { useTheme } from '../context/ThemeContext';
 import { openAICopilot } from '../components/AICopilot';
 import { generateHomeCopy } from '../components/home/homeCopy';
 import { HomeActionButton, HOME_CLIP_SHAPES } from '../components/home/HomeActionButton';
-import ShowroomStage3D from '../components/home/ShowroomStage3D';
+import HomeJarvisConcierge from '../components/home/HomeJarvisConcierge';
 import LiveStoreAnalytics from '../components/home/LiveStoreAnalytics';
 
 const CATEGORY_ICONS = {
@@ -366,9 +366,9 @@ export default function Home() {
               )}
             </div>
 
-            {/* Right Column: Interactive 3D Showroom Stage */}
+            {/* Right Column: Mini-JARVIS AI Shopping Concierge, Seasonal Sale & Express Delivery */}
             <div className="w-full">
-              <ShowroomStage3D spotlight={copy.showcase} isDark={isDark} />
+              <HomeJarvisConcierge products={allProducts} isDark={isDark} />
             </div>
           </div>
         </div>

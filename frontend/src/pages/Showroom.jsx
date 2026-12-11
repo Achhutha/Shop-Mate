@@ -65,8 +65,8 @@ export default function Showroom() {
 
   const [replyKey, setReplyKey] = useState(0);
   const [reply, setReply] = useState({
-    text: "Welcome to my Showroom & Playground! I'm Jarvis—part 3D mascot, part Shopmate tour guide, and 100% ready to high-five, dance, or roast your shopping hesitation. Tap any button or poke my visor!",
-    badge: '[STATUS: READY TO PLAY 🤖]',
+    text: "Jarvis online. Flight stabilizers calibrated and deal telemetry active. Trigger Repulsor Pose, run Scan Mode, or launch Catch the Deal-Box when you're ready.",
+    badge: '[STATUS: TACTICAL READY ⚡]',
     variant: 'cyan',
   });
 
