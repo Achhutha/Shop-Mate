@@ -191,10 +191,30 @@ export async function callStructuredAi(systemInstruction, userPrompt, { timeoutM
   const provider = resolveProvider();
   const timeoutMs = Math.max(2000, Math.min(30000, Number(customTimeout || process.env.AI_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS));
 
+  if (provider === 'gemini') {
+    const models = [...new Set([process.env.AI_MODEL?.trim(), 'gemini-2.5-flash-lite', 'gemini-2.5-flash'].filter(Boolean))];
+    let lastErr;
+    for (const model of models) {
+      try {
+        return await callGemini(systemInstruction, userPrompt, timeoutMs, { model });
+      } catch (err) {
+        const isTimeout = err.name === 'TimeoutError' || err.name === 'AbortError';
+        const status = isTimeout ? 504 : (err.httpStatus || err.status || 'unknown');
+        console.error(`[AI] Gemini model "${model}" failed (status=${status}): ${err.message}`);
+        if (isTimeout) {
+          const timeoutErr = new Error('AI request timed out. Please try again.');
+          timeoutErr.status = 504;
+          lastErr = timeoutErr;
+        } else {
+          lastErr = err;
+        }
+      }
+    }
+    throw lastErr;
+  }
+
   try {
-    return provider === 'gemini'
-      ? await callGemini(systemInstruction, userPrompt, timeoutMs)
-      : await callGroq(systemInstruction, userPrompt, timeoutMs);
+    return await callGroq(systemInstruction, userPrompt, timeoutMs);
   } catch (err) {
     if (err.name === 'TimeoutError' || err.name === 'AbortError') {
       const timeoutErr = new Error('AI request timed out. Please try again.');

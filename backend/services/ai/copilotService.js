@@ -134,6 +134,7 @@ function buildSystemPrompt(categories, compactCatalog) {
     '    "productNames": string[], // Optional product names if IDs unclear',
     '    "anchorQuery": string | null, // For bundle_builder: e.g. "laptop" if user bought a laptop',
     '    "excludeAnchor": boolean, // true when user already bought the anchor item and wants accessories only',
+    '    "requestedItems": string[], // For bundle_builder: explicit item types/categories requested (e.g. ["keyboard", "mouse", "headphones"])',
     '    "goal": string | null, // e.g. "college setup", "gaming setup", "workstation"',
     '    "budget": number | null, // Max total budget in INR for bundle_builder',
     '    "qty": number // For add_to_cart (integer 1-10, default 1)',
@@ -142,7 +143,7 @@ function buildSystemPrompt(categories, compactCatalog) {
     '',
     'Action selection guidelines:',
     '- "compare_products": when user asks to compare products ("compare these two", "compare X and Y", or "compare two products for me"). Include exact productIds from context/catalog, or leave productIds empty to auto-pick two comparable products.',
-    '- "bundle_builder": when user asks for a setup/combo/bundle within a budget ("build a college setup under ₹15,000", "gaming setup") OR accessories for an item they bought ("I bought a laptop, what else should I buy?").',
+    '- "bundle_builder": when user asks for a setup/combo/bundle within a budget ("build a college setup under ₹15,000", "gaming setup", "keyboard, mouse, and headphones under ₹5,000") OR accessories for an item they bought ("I bought a laptop, what else should I buy?"). Populate args.requestedItems with the specific item types requested; select at most ONE best-matching product per requested slot strictly within args.budget, and omit a slot rather than substituting an unrelated category if no matching product exists.',
     '- "get_recommendations": when user asks for general personalized/best-value recommendations with no specific keyword filter.',
     '- "add_to_cart": ALWAYS choose this when the user asks to add or put a product into their cart ("add the keyboard to cart", "add the first one to my cart"), passing exact productIds from context/catalog so the UI shows the confirmation card.',
     '- "search_products": when user searches for products, asks for suggestions in a category/budget, or refines a previous search ("show me something cheaper", "under ₹2000"). Carry forward the product type/topic from conversation history into args.query!',
@@ -411,38 +412,58 @@ async function executeCompare({ args, contextProducts, allProducts }) {
   };
 }
 
+const SLOT_KEYWORDS = [
+  { slot: 'keyboard', pattern: /\bkeyboards?\b/i },
+  { slot: 'mouse', pattern: /\b(mouse|mice)\b/i },
+  { slot: 'headphones', pattern: /\bheadphones?\b/i },
+  { slot: 'earbuds', pattern: /\b(earbuds?|tws|airpods?)\b/i },
+  { slot: 'smartwatch', pattern: /\b(smartwatch(?:es)?|watches?|fitness\s*bands?)\b/i },
+  { slot: 'backpack', pattern: /\b(backpacks?|laptop\s*bags?|bags?)\b/i },
+  { slot: 'laptop', pattern: /\b(laptops?|macbooks?|ultrabooks?)\b/i },
+  { slot: 'monitor', pattern: /\bmonitors?\b/i },
+  { slot: 'speaker', pattern: /\bspeakers?\b/i },
+  { slot: 'charger', pattern: /\b(chargers?|power\s*banks?)\b/i },
+  { slot: 'stand', pattern: /\b(laptop\s*stands?|stands?)\b/i },
+  { slot: 'webcam', pattern: /\bwebcams?\b/i },
+  { slot: 'microphone', pattern: /\b(microphones?|mics?)\b/i },
+  { slot: 'desk lamp', pattern: /\b(desk\s*lamps?|lamps?)\b/i },
+  { slot: 'chair', pattern: /\bchairs?\b/i },
+  { slot: 'smartphone', pattern: /\b(smartphones?|phones?|mobiles?)\b/i },
+  { slot: 'shoes', pattern: /\b(shoes?|sneakers?|footwear)\b/i },
+  { slot: 'notebook', pattern: /\bnotebooks?\b/i },
+  { slot: 'book', pattern: /\bbooks?\b/i },
+];
+
+function extractRequestedSlots(message, argsRequestedItems) {
+  const slots = [];
+  if (Array.isArray(argsRequestedItems)) {
+    for (const item of argsRequestedItems) {
+      const cleaned = cleanStr(item, 40).toLowerCase();
+      if (cleaned && !slots.includes(cleaned)) slots.push(cleaned);
+    }
+  }
+  const msg = String(message || '');
+  for (const { slot, pattern } of SLOT_KEYWORDS) {
+    if (pattern.test(msg) && !slots.includes(slot)) {
+      slots.push(slot);
+    }
+  }
+  return slots;
+}
+
+function getProductTypeKey(p) {
+  const nameL = String(p?.name || '').toLowerCase();
+  for (const { slot, pattern } of SLOT_KEYWORDS) {
+    if (pattern.test(nameL)) return slot;
+  }
+  return String(p?.category?.slug || p?.category?.name || p?._id || '').toLowerCase();
+}
+
 async function executeBundle({ args, message, userId, allProducts, visualContext = null }) {
   const visualTerms = visualContext?.suggestions?.map((s) => `${s.category} ${(s.searchTerms || []).join(' ')}`).join(' ') || '';
   const goalText = `${cleanStr(args?.anchorQuery || '', 120)} ${cleanStr(args?.goal || '', 120)} ${visualTerms} ${message}`.trim();
   const budget = cleanNum(args?.budget) ?? parseBudgetFromText(message);
   const excludeAnchor = Boolean(args?.excludeAnchor) || /\b(bought|have|new|accessories for|what else)\b/i.test(message);
-
-  let desiredTerms = [];
-  if (visualContext?.suggestions?.length) {
-    for (const s of visualContext.suggestions) {
-      if (s.category) {
-        const words = s.category.toLowerCase().split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_MODIFIERS.has(w));
-        desiredTerms.push(s.category.toLowerCase(), ...words);
-      }
-      if (Array.isArray(s.searchTerms)) {
-        for (const t of s.searchTerms) {
-          const tl = String(t).toLowerCase();
-          const words = tl.split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_MODIFIERS.has(w));
-          desiredTerms.push(tl, ...words);
-        }
-      }
-    }
-  } else {
-    for (const entry of COMPLEMENTARY_MAP) {
-      if (entry.match.test(goalText)) {
-        desiredTerms.push(...entry.terms);
-      }
-    }
-  }
-  if (desiredTerms.length === 0) {
-    desiredTerms = ['laptop', 'headphones', 'earbuds', 'keyboard', 'backpack', 'watch', 'notebook'];
-  }
-  desiredTerms = [...new Set(desiredTerms)];
 
   // If user already bought the anchor (e.g. laptop or phone), exclude that primary item from accessories
   const anchorExclusions = [];
@@ -451,74 +472,172 @@ async function executeBundle({ args, message, userId, allProducts, visualContext
     if (/phone|mobile|smartphone/i.test(goalText)) anchorExclusions.push('smartphone', 'galaxy s10', 'iphone');
   }
 
-  const scoredCandidates = allProducts
-    .filter((p) => {
-      const nameL = p.name.toLowerCase();
-      return !anchorExclusions.some((ex) => nameL.includes(ex));
-    })
-    .map((p) => {
-      const hay = `${p.name} ${p.category?.name || ''} ${p.description || ''} ${(p.specifications || []).map((s) => `${s.key} ${s.value}`).join(' ')}`.toLowerCase();
-      let score = 0;
-      for (const term of desiredTerms) {
-        if (p.name.toLowerCase().includes(term)) score += 5;
-        else if (hay.includes(term)) score += 2.5;
-      }
-      score += Math.min(1.5, (p.ratingAvg || 0) * 0.3);
-      return { p, score };
-    })
-    .filter((x) => x.score > 1.5);
+  const eligibleProducts = allProducts.filter((p) => {
+    const nameL = p.name.toLowerCase();
+    return !anchorExclusions.some((ex) => nameL.includes(ex));
+  });
 
-  scoredCandidates.sort((a, b) => b.score - a.score || (a.p.finalPrice - b.p.finalPrice));
-
-  // If no rule matches, incorporate personalized recommendations
-  let pool = scoredCandidates.map((x) => x.p);
-  if (pool.length === 0) {
-    const rec = await getPersonalizedRecommendations({ userId, limit: 6 });
-    pool = rec.products || [];
-  }
+  const requestedSlots = visualContext?.suggestions?.length
+    ? []
+    : extractRequestedSlots(message, args?.requestedItems).filter(
+        (slot) => !anchorExclusions.some((ex) => slot.includes(ex))
+      );
 
   let selected = [];
   let totalPrice = 0;
   let alternatives = [];
 
-  if (budget) {
-    // Prefer diverse items that fit cleanly inside budget (try highest score first, skip items exceeding remaining budget)
-    for (const p of pool) {
-      if (selected.length >= 4) break;
-      const price = p.finalPrice ?? p.price;
-      if (totalPrice + price <= budget) {
-        selected.push(p);
-        totalPrice += price;
+  if (requestedSlots.length > 0) {
+    // Strict per-slot filtering: at most ONE best-matching product per requested slot, no unrelated backfill
+    const usedIds = new Set();
+    const usedTypes = new Set();
+
+    for (const slot of requestedSlots) {
+      const slotTerms = slot.split(/\s+/).filter((w) => w.length >= 2);
+      const matches = eligibleProducts
+        .filter((p) => !usedIds.has(String(p._id)))
+        .map((p) => {
+          const nameL = p.name.toLowerCase();
+          const catL = String(p.category?.name || '').toLowerCase();
+          const hay = `${nameL} ${catL} ${p.description || ''}`.toLowerCase();
+          let score = 0;
+          if (nameL.includes(slot)) score += 10;
+          else if (catL.includes(slot)) score += 6;
+          for (const t of slotTerms) {
+            if (nameL.includes(t)) score += 4;
+            else if (hay.includes(t)) score += 1.5;
+          }
+          return { p, score };
+        })
+        .filter((x) => x.score >= 4)
+        .sort((a, b) => b.score - a.score || (a.p.finalPrice ?? a.p.price) - (b.p.finalPrice ?? b.p.price));
+
+      if (matches.length === 0) continue; // Omit slot rather than substituting an unrelated category
+
+      let chosen = null;
+      if (budget !== null) {
+        // Pick highest-scoring match that fits remaining budget; fallback to cheapest match under remaining budget
+        chosen = matches.find(({ p }) => {
+          const tKey = getProductTypeKey(p);
+          return !usedTypes.has(tKey) && totalPrice + (p.finalPrice ?? p.price) <= budget;
+        })?.p;
+        if (!chosen) {
+          const cheapest = [...matches].sort((a, b) => (a.p.finalPrice ?? a.p.price) - (b.p.finalPrice ?? b.p.price));
+          chosen = cheapest.find(({ p }) => {
+            const tKey = getProductTypeKey(p);
+            return !usedTypes.has(tKey) && totalPrice + (p.finalPrice ?? p.price) <= budget;
+          })?.p;
+        }
+      } else {
+        chosen = matches.find(({ p }) => !usedTypes.has(getProductTypeKey(p)))?.p;
+      }
+
+      if (chosen) {
+        selected.push(chosen);
+        usedIds.add(String(chosen._id));
+        usedTypes.add(getProductTypeKey(chosen));
+        totalPrice += chosen.finalPrice ?? chosen.price;
       }
     }
+  } else {
+    let desiredTerms = [];
+    if (visualContext?.suggestions?.length) {
+      for (const s of visualContext.suggestions) {
+        if (s.category) {
+          const words = s.category.toLowerCase().split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_MODIFIERS.has(w));
+          desiredTerms.push(s.category.toLowerCase(), ...words);
+        }
+        if (Array.isArray(s.searchTerms)) {
+          for (const t of s.searchTerms) {
+            const tl = String(t).toLowerCase();
+            const words = tl.split(/\s+/).filter((w) => w.length >= 3 && !GENERIC_MODIFIERS.has(w));
+            desiredTerms.push(tl, ...words);
+          }
+        }
+      }
+    } else {
+      for (const entry of COMPLEMENTARY_MAP) {
+        if (entry.match.test(goalText)) {
+          desiredTerms.push(...entry.terms);
+        }
+      }
+    }
+    if (desiredTerms.length === 0) {
+      desiredTerms = ['laptop', 'headphones', 'earbuds', 'keyboard', 'backpack', 'watch'];
+    }
+    desiredTerms = [...new Set(desiredTerms)];
 
-    // If nothing from top pool fit, pick cheapest relevant in-stock items under budget as alternatives
-    if (selected.length === 0) {
-      const cheapest = [...pool].sort((a, b) => (a.finalPrice ?? a.price) - (b.finalPrice ?? b.price));
-      for (const p of cheapest) {
+    const scoredCandidates = eligibleProducts
+      .map((p) => {
+        const hay = `${p.name} ${p.category?.name || ''} ${p.description || ''} ${(p.specifications || []).map((s) => `${s.key} ${s.value}`).join(' ')}`.toLowerCase();
+        let score = 0;
+        for (const term of desiredTerms) {
+          if (p.name.toLowerCase().includes(term)) score += 5;
+          else if (hay.includes(term)) score += 2.5;
+        }
+        score += Math.min(1.5, (p.ratingAvg || 0) * 0.3);
+        return { p, score };
+      })
+      .filter((x) => x.score > 1.5);
+
+    scoredCandidates.sort((a, b) => b.score - a.score || (a.p.finalPrice - b.p.finalPrice));
+
+    let pool = scoredCandidates.map((x) => x.p);
+    if (pool.length === 0) {
+      const rec = await getPersonalizedRecommendations({ userId, limit: 6 });
+      pool = rec.products || [];
+    }
+
+    const usedTypes = new Set();
+    if (budget) {
+      for (const p of pool) {
         if (selected.length >= 4) break;
+        const tKey = getProductTypeKey(p);
+        if (usedTypes.has(tKey)) continue;
         const price = p.finalPrice ?? p.price;
         if (totalPrice + price <= budget) {
           selected.push(p);
+          usedTypes.add(tKey);
           totalPrice += price;
         }
       }
-      alternatives = pool.slice(0, 2).map((p) => ({
-        _id: p._id,
-        name: p.name,
-        slug: p.slug,
-        finalPrice: p.finalPrice ?? p.price,
-      }));
-    } else if (pool.length > selected.length) {
-      const selectedIds = new Set(selected.map((s) => String(s._id)));
-      alternatives = pool
-        .filter((p) => !selectedIds.has(String(p._id)))
-        .slice(0, 2)
-        .map((p) => ({ _id: p._id, name: p.name, slug: p.slug, finalPrice: p.finalPrice ?? p.price }));
+
+      if (selected.length === 0) {
+        const cheapest = [...pool].sort((a, b) => (a.finalPrice ?? a.price) - (b.finalPrice ?? b.price));
+        for (const p of cheapest) {
+          if (selected.length >= 4) break;
+          const tKey = getProductTypeKey(p);
+          if (usedTypes.has(tKey)) continue;
+          const price = p.finalPrice ?? p.price;
+          if (totalPrice + price <= budget) {
+            selected.push(p);
+            usedTypes.add(tKey);
+            totalPrice += price;
+          }
+        }
+        alternatives = pool.slice(0, 2).map((p) => ({
+          _id: p._id,
+          name: p.name,
+          slug: p.slug,
+          finalPrice: p.finalPrice ?? p.price,
+        }));
+      } else if (pool.length > selected.length) {
+        const selectedIds = new Set(selected.map((s) => String(s._id)));
+        alternatives = pool
+          .filter((p) => !selectedIds.has(String(p._id)))
+          .slice(0, 2)
+          .map((p) => ({ _id: p._id, name: p.name, slug: p.slug, finalPrice: p.finalPrice ?? p.price }));
+      }
+    } else {
+      for (const p of pool) {
+        if (selected.length >= 4) break;
+        const tKey = getProductTypeKey(p);
+        if (usedTypes.has(tKey)) continue;
+        selected.push(p);
+        usedTypes.add(tKey);
+      }
+      totalPrice = selected.reduce((sum, p) => sum + (p.finalPrice ?? p.price), 0);
     }
-  } else {
-    selected = pool.slice(0, 4);
-    totalPrice = selected.reduce((sum, p) => sum + (p.finalPrice ?? p.price), 0);
   }
 
   const remainingBudget = budget !== null ? budget - totalPrice : null;
@@ -855,7 +974,10 @@ export async function runCopilotTurn({ message, history = [], contextProductIds 
       plan.action = 'add_to_cart';
       if (!plan.args.productNames?.length) plan.args.productNames = [cleanMessage];
     }
-  } catch {
+  } catch (err) {
+    console.error(
+      `[Copilot] AI planning failed, falling back to local matcher (status=${err?.httpStatus || err?.status || 'unknown'}): ${err?.message || err}`
+    );
     usedFallback = true;
     plan = fallbackPlan(cleanMessage, history, contextProducts, safeVisualContext);
   }
